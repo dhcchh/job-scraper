@@ -242,7 +242,11 @@ def append_jobs(
 
     rows = [job.to_row() for job in new_jobs]
     validate_rows(rows)
-    worksheet.append_rows(rows, value_input_option="USER_ENTERED")
+    # With a filter on, Sheets appends after the last visible row. The default
+    # OVERWRITE would then write over the hidden rows below it.
+    worksheet.append_rows(
+        rows, value_input_option="USER_ENTERED", insert_data_option="INSERT_ROWS"
+    )
     set_basic_filter(worksheet)
     logger.info(
         "appended %d new row(s), skipped %d already-tracked", len(rows), skipped

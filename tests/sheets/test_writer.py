@@ -15,6 +15,7 @@ class _FakeWorksheet:
     def __init__(self, rows=None):
         self._rows = [writer.HEADER] if rows is None else rows
         self.appended = None
+        self.insert_data_option = None
         self.updated_with = None
         self.id = 123
         self.spreadsheet_id = "sheet-xyz"
@@ -23,8 +24,9 @@ class _FakeWorksheet:
     def get_all_values(self):
         return self._rows
 
-    def append_rows(self, rows, value_input_option=None):
+    def append_rows(self, rows, value_input_option=None, insert_data_option=None):
         self.appended = rows
+        self.insert_data_option = insert_data_option
 
     def update(self, values, value_input_option=None):
         self.updated_with = values
@@ -97,6 +99,17 @@ def test_append_jobs_writes_job_rows():
 
     assert worksheet.appended == [job.to_row()]
     assert appended == [job]
+
+
+def test_append_jobs_inserts_rows_instead_of_overwriting():
+    # A filter that hides the last rows makes Sheets append after the last
+    # visible row, so the default OVERWRITE would write over hidden rows.
+    worksheet = _FakeWorksheet()
+    job = Job("acme", "1", "T", "D", "L", "U", "", datetime.date(2026, 9, 12))
+
+    _append(worksheet, [job])
+
+    assert worksheet.insert_data_option == "INSERT_ROWS"
 
 
 def test_append_jobs_noop_on_empty_list():

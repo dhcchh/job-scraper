@@ -89,6 +89,8 @@ live writes.
   follows separately. Do not add per-tab destructive writes to the commit loop.
 - Preserve basic-filter criteria and sort settings, changing their range
   only. If metadata cannot be read, fail without replacing the filter.
+  Appends use `INSERT_ROWS`: with a filter on, Sheets appends after the
+  last visible row and would otherwise overwrite the hidden rows below it.
 - External text must remain literal. Full Refresh uses typed cell values;
   other writes escape formula-like text. Only generated URL formulas are
   intentional formulas. Dates use ISO display formatting.
