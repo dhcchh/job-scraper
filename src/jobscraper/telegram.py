@@ -16,7 +16,14 @@ logger = logging.getLogger(__name__)
 
 _SEND_MESSAGE_URL = "https://api.telegram.org/bot{token}/sendMessage"
 
-DIGEST_CATEGORIES: tuple[str, ...] = ("DA/BI", "DS/ML/Algos", "SWE/DE")
+# Digest sections, in message order.
+DIGEST_CATEGORIES: tuple[str, ...] = (
+    "DA/BI",
+    "DS/ML/Algos",
+    "SWE/DE",
+    "SRE/DevOps",
+    "QT/QR",
+)
 
 # Role messages (the group digest and the DM alerts) only cover these.
 SG_HK_COUNTRIES = frozenset({"Singapore", "Hong Kong"})

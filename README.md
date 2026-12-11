@@ -164,7 +164,7 @@ Each destination is optional. All need `TELEGRAM_BOT_TOKEN` plus their own chat 
 
 | Message | Required | Optional topic |
 | --- | --- | --- |
-| Each new DA/BI, DS/ML/Algos and SWE/DE posting with a Singapore or Hong Kong office, its title linked to the posting | `TELEGRAM_CHAT_ID` | `TELEGRAM_THREAD_ID` |
+| Each new DA/BI, DS/ML/Algos, SWE/DE, SRE/DevOps and QT/QR posting with a Singapore or Hong Kong office, its title linked to the posting | `TELEGRAM_CHAT_ID` | `TELEGRAM_THREAD_ID` |
 | Newly added firms, by company type | `TELEGRAM_COMPANIES_CHAT_ID` | `TELEGRAM_COMPANIES_THREAD_ID` |
 | One message per new SG/HK data-engineering posting | `TELEGRAM_DM_CHAT_ID` | none |
 

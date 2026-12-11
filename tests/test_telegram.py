@@ -35,20 +35,34 @@ def test_build_digest_text_includes_only_nonempty_categories_in_order():
         _SHEET_URL,
     )
     assert text is not None
-    # DIGEST_CATEGORIES order (DA/BI, DS/ML/Algos, SWE/DE), not insertion order.
+    # DIGEST_CATEGORIES order, not insertion order.
     assert text.index("DA/BI") < text.index("SWE/DE")
     assert "DS/ML/Algos" not in text
     assert "2 new SG/HK role(s)" in text
 
 
-def test_build_digest_text_leaves_out_categories_outside_the_digest():
-    assert telegram.DIGEST_CATEGORIES == ("DA/BI", "DS/ML/Algos", "SWE/DE")
+def test_build_digest_text_lists_sre_devops_then_qt_qr_last():
     text = telegram.build_digest_text(
         {
             "QT/QR": [_job("Quant Trader")],
             "SRE/DevOps": [_job("Site Reliability Engineer")],
+            "SWE/DE": [_job("Software Engineer")],
         },
         _SHEET_URL,
+    )
+    assert text is not None
+    assert (
+        text.index("<b>SWE/DE</b>")
+        < text.index("<b>SRE/DevOps</b>")
+        < text.index("<b>QT/QR</b>")
+        < text.index("job tracker")
+    )
+    assert "3 new SG/HK role(s)" in text
+
+
+def test_build_digest_text_leaves_out_categories_outside_the_digest():
+    text = telegram.build_digest_text(
+        {"Not A Category": [_job("Software Engineer")]}, _SHEET_URL
     )
     assert text is None
 
