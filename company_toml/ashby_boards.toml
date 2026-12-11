@@ -46,11 +46,6 @@ firm = "Perplexity"
 company_type = "Applied AI Products"
 
 [[boards]]
-token = "cursor"
-firm = "Cursor"
-company_type = "Applied AI Products"
-
-[[boards]]
 token = "plaud"
 firm = "Plaud"
 company_type = "Applied AI Products"

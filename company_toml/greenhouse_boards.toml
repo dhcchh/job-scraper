@@ -321,11 +321,6 @@ firm = "Gemini"
 company_type = "Crypto Exchange"
 
 [[boards]]
-token = "xai"
-firm = "xAI"
-company_type = "AI Lab"
-
-[[boards]]
 token = "coupang"
 firm = "Coupang"
 company_type = "Consumer/Marketplace"
