@@ -7,8 +7,8 @@ on:
     paths:
       - "company_toml/*_boards.toml"
   schedule:
-    # 07:00 Singapore time the next day; GitHub schedules can be delayed.
-    - cron: "0 23 * * *"
+    # 02:00 Singapore time the next day; GitHub schedules can be delayed.
+    - cron: "0 18 * * *"
   workflow_dispatch:
     inputs:
       force_prune_firms:

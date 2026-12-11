@@ -223,7 +223,7 @@ Removing a board leaves its rows and Supported companies entry behind, because n
 | Tests | Push to main, PRs | Validate config, run `pytest` |
 | Validate Changed Boards (PR) | PR touching board TOML | Fetch changed entries |
 | Board Health Check | Sundays 12:00 UTC, manual | Fetch every board |
-| Daily Scrape (Append) | Board TOML push to main, 23:00 UTC daily, manual | Scrape, notify, audit |
+| Daily Scrape (Append) | Board TOML push to main, 18:00 UTC daily, manual | Scrape, notify, audit |
 | Backfill (Refresh Existing Rows) | Manual | Refresh in place, audit |
 | Full Refresh (Rebuild) | Manual | Refresh and reroute, audit |
 | Sync Supported Companies | Manual | Sync firms, announce additions |
@@ -231,7 +231,7 @@ Removing a board leaves its rows and Supported companies entry behind, because n
 
 Daily Scrape:
 
-- 23:00 UTC is 07:00 Singapore time the next day.
+- 18:00 UTC is 02:00 Singapore time the next day.
 - On a TOML push it fetches only added or modified firms. A removal-only push scrapes nothing.
 - A manual run takes `force_prune_firms`.
 
