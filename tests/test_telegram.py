@@ -38,51 +38,96 @@ def test_build_digest_text_includes_only_nonempty_categories_in_order():
     # DIGEST_CATEGORIES order (DA/BI, DS/ML/Algos, SWE/DE), not insertion order.
     assert text.index("DA/BI") < text.index("SWE/DE")
     assert "DS/ML/Algos" not in text
-    assert "2 new PAC role(s)" in text
+    assert "2 new SG/HK role(s)" in text
 
 
-def test_build_digest_text_groups_by_category_firm_and_location():
+def test_build_digest_text_leaves_out_categories_outside_the_digest():
+    assert telegram.DIGEST_CATEGORIES == ("DA/BI", "DS/ML/Algos", "SWE/DE")
+    text = telegram.build_digest_text(
+        {
+            "QT/QR": [_job("Quant Trader")],
+            "SRE/DevOps": [_job("Site Reliability Engineer")],
+        },
+        _SHEET_URL,
+    )
+    assert text is None
+
+
+def test_build_digest_text_lists_each_posting_with_its_title_linked():
     text = telegram.build_digest_text(
         {
             "SWE/DE": [
-                _job("Backend Engineer", board="Grab", location="Singapore"),
-                _job("Frontend Engineer", board="Grab", location="Singapore"),
-                _job("Data Analyst", board="Grab", location="Jakarta, Indonesia"),
-                _job("Support Engineer", board="Wise", location="Singapore"),
+                _job("Backend Engineer", board="Grab", url="https://grab.example/1"),
+                _job("Frontend Engineer", board="Grab", url="https://grab.example/2"),
+                _job("Support Engineer", board="Wise", location="Hong Kong"),
             ],
         },
         _SHEET_URL,
     )
-    assert "Grab x2 (Singapore)" in text
-    assert "Grab x1 (Jakarta, Indonesia)" in text
-    assert "Wise x1 (Singapore)" in text
-    # One shared "SWE/DE" header for all three groups, not repeated per line.
+    assert 'Grab · <a href="https://grab.example/1">Backend Engineer</a> (Singapore)' in text
+    assert 'Grab · <a href="https://grab.example/2">Frontend Engineer</a> (Singapore)' in text
+    assert "Wise · " in text and "Support Engineer</a> (Hong Kong)" in text
+    # One shared "SWE/DE" header for all three postings, not repeated per line.
     assert text.count("SWE/DE") == 1
-    # Individual job titles are never shown.
-    assert "Backend Engineer" not in text
-    assert "Frontend Engineer" not in text
 
 
-def test_build_digest_text_omits_location_clause_when_absent():
-    job = Job("Acme", "1", "Data Analyst", "Eng", "", "", "", datetime.date(2026, 9, 12))
-    text = telegram.build_digest_text({"DA/BI": [job]}, _SHEET_URL)
-    assert "Acme x1" in text
-    assert "(" not in text.split("\n\n")[1]  # the DA/BI category block
+def test_build_digest_text_keeps_only_postings_with_a_sg_or_hk_office():
+    text = telegram.build_digest_text(
+        {
+            "SWE/DE": [
+                _job("Multi-office Engineer", location="Tokyo, Japan | Singapore"),
+                _job("Tokyo Engineer", location="Tokyo, Japan"),
+                _job("Jakarta Engineer", location="Jakarta, Indonesia"),
+                _job("Unknown Engineer", location=""),
+            ],
+        },
+        _SHEET_URL,
+    )
+    assert "1 new SG/HK role(s)" in text
+    assert "Multi-office Engineer" in text
+    assert "Tokyo Engineer" not in text
+    assert "Jakarta Engineer" not in text
+    assert "Unknown Engineer" not in text
+
+
+def test_build_digest_text_is_none_when_no_posting_is_in_sg_or_hk():
+    text = telegram.build_digest_text(
+        {"DA/BI": [_job("Data Analyst", location="Sydney, Australia")]}, _SHEET_URL
+    )
+    assert text is None
+
+
+def test_build_digest_text_shows_an_unlinked_title_when_the_url_is_blank():
+    text = telegram.build_digest_text({"DA/BI": [_job("Data Analyst", url="")]}, _SHEET_URL)
+    block = text.split("\n\n")[1]  # the DA/BI category block
+    assert "Acme · Data Analyst (Singapore)" in block
+    assert "<a " not in block
 
 
 def test_build_digest_text_escapes_html_special_characters():
     text = telegram.build_digest_text(
-        {"DA/BI": [_job("Data Analyst", board="A&B <Co>", location="R&D")]},
+        {
+            "DA/BI": [
+                _job(
+                    "Data <Analyst>",
+                    board="A&B <Co>",
+                    location="R&D Centre, Singapore",
+                    url='https://example.com/jobs?a=1&b="2"',
+                )
+            ]
+        },
         _SHEET_URL,
     )
     assert "A&amp;B &lt;Co&gt;" in text
-    assert "R&amp;D" in text
+    assert "Data &lt;Analyst&gt;" in text
+    assert "R&amp;D Centre, Singapore" in text
+    assert 'href="https://example.com/jobs?a=1&amp;b=&quot;2&quot;"' in text
     assert "<Co>" not in text
 
 
-def test_build_digest_text_includes_a_link_to_the_spreadsheet():
+def test_build_digest_text_ends_with_a_link_to_the_spreadsheet():
     text = telegram.build_digest_text({"DA/BI": [_job("Data Analyst")]}, _SHEET_URL)
-    assert f'<a href="{_SHEET_URL}">' in text
+    assert f'<a href="{_SHEET_URL}">' in text.split("\n\n")[-1]
 
 
 def test_build_digest_text_escapes_quotes_in_the_sheet_url():
@@ -127,14 +172,11 @@ def test_chunk_carries_a_section_header_into_every_continuation_chunk():
 
 
 def test_build_digest_text_and_chunk_keep_every_message_self_describing():
-    """End-to-end reproduction of a busy category: enough distinct (firm,
-    location) groups that _chunk must split the category block line by
-    line. Every resulting chunk of that block must still name the category,
+    """End-to-end reproduction of a busy category: enough postings that
+    _chunk must split the category block line by line. Every resulting chunk of that block must still name the category,
     matching test_chunk_carries_a_section_header_into_every_continuation_chunk
     but through the real build_digest_text output."""
-    jobs = [
-        _job(f"Role {i}", board=f"Firm {i}", location=f"City {i}") for i in range(50)
-    ]
+    jobs = [_job(f"Role {i}", board=f"Firm {i}") for i in range(50)]
     text = telegram.build_digest_text({"DA/BI": jobs}, _SHEET_URL)
     chunks = telegram._chunk(text, limit=200)
     assert len(chunks) > 1
@@ -152,12 +194,12 @@ def test_chunk_splits_cleanly_at_section_boundaries_across_categories():
     text = telegram.build_digest_text(
         {
             "DA/BI": [_job("Data Analyst", board="Acme", location="Singapore")],
-            "DS/ML/Algos": [_job("Data Scientist", board="Beta", location="Tokyo")],
+            "DS/ML/Algos": [_job("Data Scientist", board="Beta", location="Singapore")],
             "SWE/DE": [_job("Engineer", board="Gamma", location="Hong Kong")],
         },
         _SHEET_URL,
     )
-    chunks = telegram._chunk(text, limit=80)
+    chunks = telegram._chunk(text, limit=150)
     assert len(chunks) > 1
     for category, firm in [
         ("DA/BI", "Acme"),
@@ -260,11 +302,9 @@ def test_send_digest_swallows_a_send_failure(monkeypatch):
 def test_send_digest_sends_multiple_messages_when_over_the_limit(monkeypatch):
     monkeypatch.setattr(telegram.config, "TELEGRAM_BOT_TOKEN", "t")
     monkeypatch.setattr(telegram.config, "TELEGRAM_CHAT_ID", 123)
-    monkeypatch.setattr(telegram, "_MAX_MESSAGE_LEN", 100)
+    monkeypatch.setattr(telegram, "_MAX_MESSAGE_LEN", 200)
 
-    # Distinct (firm, location) pairs so grouping can't collapse them into
-    # one short line.
-    many_jobs = [_job(f"Role {i}", board=f"Firm {i}", location=f"City {i}") for i in range(30)]
+    many_jobs = [_job(f"Role {i}", board=f"Firm {i}") for i in range(30)]
 
     calls = []
 
@@ -282,15 +322,15 @@ def test_send_digest_sends_multiple_messages_when_over_the_limit(monkeypatch):
 
     assert len(calls) > 1
     for text in calls:
-        assert len(text) <= 100
+        assert len(text) <= 200
 
 
 def test_send_digest_stops_after_a_failed_chunk(monkeypatch):
     monkeypatch.setattr(telegram.config, "TELEGRAM_BOT_TOKEN", "t")
     monkeypatch.setattr(telegram.config, "TELEGRAM_CHAT_ID", 123)
-    monkeypatch.setattr(telegram, "_MAX_MESSAGE_LEN", 100)
+    monkeypatch.setattr(telegram, "_MAX_MESSAGE_LEN", 200)
 
-    many_jobs = [_job(f"Role {i}", board=f"Firm {i}", location=f"City {i}") for i in range(30)]
+    many_jobs = [_job(f"Role {i}", board=f"Firm {i}") for i in range(30)]
 
     calls = []
 

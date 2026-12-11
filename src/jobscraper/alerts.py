@@ -13,17 +13,14 @@ import time
 
 from jobscraper import config
 from jobscraper.cli import configure_logging
-from jobscraper.enrichment.classify_region import office_countries
 from jobscraper.enrichment.classify_roles import (
     _NOT_AN_ENGINEERING_ROLE_RE,
     classify_job,
 )
 from jobscraper.models import FIRMS_NEEDING_DESCRIPTION, Job
-from jobscraper.telegram import _escape, send_chunks
+from jobscraper.telegram import _escape, has_sg_hk_office, send_chunks
 
 logger = logging.getLogger(__name__)
-
-ALERT_COUNTRIES = frozenset({"Singapore", "Hong Kong"})
 
 _DE_TITLE_RE = re.compile(
     r"\b(?:data engineer(?:ing)?|etl engineer|analytics engineer(?:ing)?)\b",
@@ -49,7 +46,7 @@ def is_alert_match(job: Job) -> bool:
     """
     return (
         _is_data_engineering_title(job.title)
-        and any(country in ALERT_COUNTRIES for country in office_countries(job.location))
+        and has_sg_hk_office(job)
         and classify_job(job) is not None
     )
 

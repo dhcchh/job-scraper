@@ -29,16 +29,17 @@ Each posting is one row on a tab named `"{category} - {region}"`, such as `SWE/D
 | `source` | Greenhouse | The provider |
 | `description` | | Only for allowlisted firms |
 
-A Telegram digest of new PAC roles looks like this:
+A Telegram digest of new Singapore and Hong Kong roles looks like this. Each title links to its posting, and the last line links to the sheet:
 
 ```text
-📦 3 new PAC role(s)
+📦 3 new SG/HK role(s)
 
 SWE/DE
-Example x2 (Singapore)
-Other Firm x1 (Hong Kong)
+Example · Data Engineer (Singapore)
+Example · Backend Engineer (Singapore)
+Other Firm · Software Engineer (Hong Kong | Tokyo, Japan)
 
-See them in the sheet
+Older roles are in the job tracker, unlocked with points.
 ```
 
 ## Terms
@@ -163,7 +164,7 @@ Each destination is optional. All need `TELEGRAM_BOT_TOKEN` plus their own chat 
 
 | Message | Required | Optional topic |
 | --- | --- | --- |
-| New PAC DA/BI, DS/ML/Algos and SWE/DE postings, counted by firm and location | `TELEGRAM_CHAT_ID` | `TELEGRAM_THREAD_ID` |
+| Each new DA/BI, DS/ML/Algos and SWE/DE posting with a Singapore or Hong Kong office, its title linked to the posting | `TELEGRAM_CHAT_ID` | `TELEGRAM_THREAD_ID` |
 | Newly added firms, by company type | `TELEGRAM_COMPANIES_CHAT_ID` | `TELEGRAM_COMPANIES_THREAD_ID` |
 | One message per new SG/HK data-engineering posting | `TELEGRAM_DM_CHAT_ID` | none |
 

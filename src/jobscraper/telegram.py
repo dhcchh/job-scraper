@@ -9,6 +9,7 @@ import requests
 
 from jobscraper import config
 from jobscraper.cli import configure_logging
+from jobscraper.enrichment.classify_region import office_countries
 from jobscraper.models import Job
 
 logger = logging.getLogger(__name__)
@@ -17,47 +18,57 @@ _SEND_MESSAGE_URL = "https://api.telegram.org/bot{token}/sendMessage"
 
 DIGEST_CATEGORIES: tuple[str, ...] = ("DA/BI", "DS/ML/Algos", "SWE/DE")
 
+# Role messages (the group digest and the DM alerts) only cover these.
+SG_HK_COUNTRIES = frozenset({"Singapore", "Hong Kong"})
+
 _MAX_MESSAGE_LEN = 3800
+
+
+def has_sg_hk_office(job: Job) -> bool:
+    """Whether any of a posting's offices is in Singapore or Hong Kong."""
+    return any(country in SG_HK_COUNTRIES for country in office_countries(job.location))
 
 
 def build_digest_text(
     new_jobs_by_category: dict[str, list[Job]], spreadsheet_url: str
 ) -> str | None:
-    """Build a grouped PAC-job digest, or return None when empty."""
+    """List new SG/HK postings by category, or return None when there are none."""
     category_blocks = []
     total = 0
     for category in DIGEST_CATEGORIES:
-        jobs = new_jobs_by_category.get(category) or []
+        jobs = [
+            job
+            for job in new_jobs_by_category.get(category) or []
+            if has_sg_hk_office(job)
+        ]
         if not jobs:
             continue
         total += len(jobs)
-        entries = _group_entries(jobs)
+        entries = [_format_entry(job) for job in jobs]
         category_blocks.append(f"<b>{_escape(category)}</b>\n" + "\n".join(entries))
 
     if not category_blocks:
         return None
 
-    header = f"\U0001f4e6 {total} new PAC role(s)"
-    link = f'<a href="{_escape(spreadsheet_url, quote=True)}">See them in the sheet</a>'
-    return "\n\n".join([header, *category_blocks, link])
+    header = f"\U0001f4e6 {total} new SG/HK role(s)"
+    footer = (
+        "Older roles are in the "
+        f'<a href="{_escape(spreadsheet_url, quote=True)}">job tracker</a>, '
+        "unlocked with points."
+    )
+    return "\n\n".join([header, *category_blocks, footer])
 
 
-def _group_entries(jobs: list[Job]) -> list[str]:
-    """Group jobs by firm and location in first-seen order."""
-    counts: dict[tuple[str, str], int] = {}
-    for job in jobs:
-        key = (job.board, job.location)
-        counts[key] = counts.get(key, 0) + 1
-    return [
-        _format_group_entry(count, firm, location)
-        for (firm, location), count in counts.items()
-    ]
+def _format_entry(job: Job) -> str:
+    """Format one posting as "Firm · title (location)", the title linked.
 
-
-def _format_group_entry(count: int, firm: str, location: str) -> str:
-    """Format a grouped job count, omitting a blank location."""
-    where = f" ({_escape(location)})" if location else ""
-    return f"{_escape(firm)} x{count}{where}"
+    One line each, so `_chunk` can split a long category between lines.
+    """
+    title = _escape(job.title)
+    if job.url:
+        title = f'<a href="{_escape(job.url, quote=True)}">{title}</a>'
+    where = f" ({_escape(job.location)})" if job.location else ""
+    return f"{_escape(job.board)} · {title}{where}"
 
 
 def _escape(text: str, *, quote: bool = False) -> str:
