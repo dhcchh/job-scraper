@@ -4,3 +4,8 @@
 token = "opengovernmentproducts"
 firm = "OGP"
 company_type = "Government/Defense Tech"
+
+[[boards]]
+token = "mathrix"
+firm = "Mathrix"
+company_type = "Prop Trading/Hedge Fund"

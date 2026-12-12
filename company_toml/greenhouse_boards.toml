@@ -354,3 +354,23 @@ company_type = "Consumer/Marketplace"
 token = "lyft"
 firm = "Lyft"
 company_type = "Consumer/Marketplace"
+
+[[boards]]
+token = "engineersgate"
+firm = "Engineers Gate"
+company_type = "Prop Trading/Hedge Fund"
+
+[[boards]]
+token = "flowdesk"
+firm = "Flowdesk"
+company_type = "Prop Trading/Hedge Fund"
+
+[[boards]]
+token = "thunes"
+firm = "Thunes"
+company_type = "Fintech"
+
+[[boards]]
+token = "tenstorrent"
+firm = "Tenstorrent"
+company_type = "Data/Cloud Infrastructure"
