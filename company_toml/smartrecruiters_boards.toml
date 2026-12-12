@@ -29,8 +29,3 @@ company_type = "Enterprise/Productivity Software"
 token = "DeliveryHero"
 firm = "Delivery Hero"
 company_type = "Consumer/Marketplace"
-
-[[boards]]
-token = "Ubisoft2"
-firm = "Ubisoft"
-company_type = "Gaming"
