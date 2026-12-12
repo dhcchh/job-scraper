@@ -42,13 +42,3 @@ company_type = "Prop Trading/Hedge Fund"
 token = "crypto"
 firm = "Crypto.com"
 company_type = "Crypto Exchange"
-
-[[boards]]
-token = "nium"
-firm = "Nium"
-company_type = "Fintech"
-
-[[boards]]
-token = "anchorage"
-firm = "Anchorage Digital"
-company_type = "Crypto Exchange"

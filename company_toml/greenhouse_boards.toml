@@ -369,8 +369,3 @@ company_type = "Prop Trading/Hedge Fund"
 token = "thunes"
 firm = "Thunes"
 company_type = "Fintech"
-
-[[boards]]
-token = "tenstorrent"
-firm = "Tenstorrent"
-company_type = "Data/Cloud Infrastructure"
