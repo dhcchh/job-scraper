@@ -335,6 +335,8 @@ def test_refresh_all_refreshes_every_category_region_tab(monkeypatch):
     monkeypatch.setattr(backfill.config, "AMAZON_BOARDS", [])
     monkeypatch.setattr(backfill.config, "APPLE_BOARDS", [])
     monkeypatch.setattr(backfill.config, "TIKTOK_BOARDS", [])
+    monkeypatch.setattr(backfill.config, "BYTEDANCE_BOARDS", [])
+    monkeypatch.setattr(backfill.config, "EIGHTFOLD_PCSX_BOARDS", [])
     monkeypatch.setattr(backfill, "get_spreadsheet", lambda: "SPREADSHEET")
     monkeypatch.setattr(backfill, "get_worksheet", lambda spreadsheet, name: name)
 
@@ -365,6 +367,8 @@ def test_fetch_overrides_keys_by_board_and_job_id(monkeypatch):
     monkeypatch.setattr(backfill.config, "AMAZON_BOARDS", [])
     monkeypatch.setattr(backfill.config, "APPLE_BOARDS", [])
     monkeypatch.setattr(backfill.config, "TIKTOK_BOARDS", [])
+    monkeypatch.setattr(backfill.config, "BYTEDANCE_BOARDS", [])
+    monkeypatch.setattr(backfill.config, "EIGHTFOLD_PCSX_BOARDS", [])
 
     fetched = [_job_stub("Acme", "1", "Singapore"), _job_stub("Acme", "2", "London, United Kingdom")]
     monkeypatch.setattr(
@@ -393,6 +397,8 @@ def test_fetch_overrides_skips_a_board_that_fails(monkeypatch):
     monkeypatch.setattr(backfill.config, "AMAZON_BOARDS", [])
     monkeypatch.setattr(backfill.config, "APPLE_BOARDS", [])
     monkeypatch.setattr(backfill.config, "TIKTOK_BOARDS", [])
+    monkeypatch.setattr(backfill.config, "BYTEDANCE_BOARDS", [])
+    monkeypatch.setattr(backfill.config, "EIGHTFOLD_PCSX_BOARDS", [])
 
     good_job = _job_stub("GoodCo", "1", "Singapore")
 
@@ -458,6 +464,16 @@ def test_fetch_overrides_merges_every_board_type(monkeypatch):
         "TIKTOK_BOARDS",
         [{"token": "CT_163", "firm": "TikTokCo", "company_type": "Big Tech"}],
     )
+    monkeypatch.setattr(
+        backfill.config,
+        "BYTEDANCE_BOARDS",
+        [{"token": "CT_163", "firm": "ByteDanceCo", "company_type": "Big Tech"}],
+    )
+    monkeypatch.setattr(
+        backfill.config,
+        "EIGHTFOLD_PCSX_BOARDS",
+        [{"token": "pp/pp.com/Singapore", "firm": "PcsxCo", "company_type": "Big Tech"}],
+    )
 
     gh_job = _job_stub("GreenhouseCo", "1", "Singapore")
     lever_job = _job_stub("LeverCo", "2", "London, United Kingdom")
@@ -468,6 +484,8 @@ def test_fetch_overrides_merges_every_board_type(monkeypatch):
     amazon_job = _job_stub("AmazonCo", "8", "Seattle, United States")
     apple_job = _job_stub("AppleCo", "9", "Cupertino, United States")
     tiktok_job = _job_stub("TikTokCo", "10", "Singapore")
+    bytedance_job = _job_stub("ByteDanceCo", "11", "Singapore")
+    pcsx_job = _job_stub("PcsxCo", "12", "Singapore")
 
     monkeypatch.setattr(backfill.fetchers, "fetch_greenhouse_jobs", lambda token, firm, company_type: [gh_job])
     monkeypatch.setattr(
@@ -506,6 +524,16 @@ def test_fetch_overrides_merges_every_board_type(monkeypatch):
         "fetch_tiktok_jobs",
         lambda token, firm, company_type: [tiktok_job],
     )
+    monkeypatch.setattr(
+        backfill.fetchers,
+        "fetch_bytedance_jobs",
+        lambda token, firm, company_type: [bytedance_job],
+    )
+    monkeypatch.setattr(
+        backfill.fetchers,
+        "fetch_eightfold_pcsx_jobs",
+        lambda token, firm, company_type: [pcsx_job],
+    )
 
     overrides = backfill._fetch_overrides()
 
@@ -519,6 +547,8 @@ def test_fetch_overrides_merges_every_board_type(monkeypatch):
         ("AmazonCo", "8"): amazon_job,
         ("AppleCo", "9"): apple_job,
         ("TikTokCo", "10"): tiktok_job,
+        ("ByteDanceCo", "11"): bytedance_job,
+        ("PcsxCo", "12"): pcsx_job,
     }
 
 

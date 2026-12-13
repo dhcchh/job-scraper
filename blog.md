@@ -10,6 +10,8 @@ The scraper reads open postings from company career boards, keeps the roles it c
    - Amazon fetches its pages one at a time, each repeating the end of the last, so a posting added or closed mid-fetch can't shift another out of the snapshot.
    - Apple's pages can't overlap, and it reorders tied rows on every request. It fetches 4 pages at a time, refetches the pages around a repeated row, then rechecks the first page. A posting added or closed mid-fetch makes it fetch the whole board once more, then fail, rather than shift another out of the snapshot.
    - TikTok returns a city's whole listing in one request, so nothing can shift mid-fetch.
+   - ByteDance does the same after fetching a CSRF token, then fetches TikTok's listing to leave TikTok's postings to TikTok.
+   - Eightfold PCSX fetches its pages one at a time. A board searches one location, so it is a few pages.
 3. **Classify.** A title keyword picks one of five roles. A few fallbacks (generic senior titles, bare "research" or "analytics", Amazon's Software Development job family, Apple's software, machine-learning and student teams) cover titles without one, and the rest is noise. Drop it if every office is in an excluded country. The rest go to PAC or RoW. Role and region name one of ten tabs.
 4. **Plan.** Read every tab, check headers, find rows no longer listed, run the prune guard. Read the hidden Prune holds tab, and release a partial drop held long enough.
 5. **Write.** Append unseen postings. Re-read tabs that grew, since a saved sort can reorder rows. Delete closed rows. Held-back firms skip both.
@@ -25,7 +27,7 @@ The scraper reads open postings from company career boards, keeps the roles it c
 
 **A bad response fails the board.** A short page, an empty list or a missing ID looks just like "everything closed". Each fetch checks page counts against the reported total and needs a unique ID on every posting.
 
-- One exception: Eightfold has listed a posting twice for hours at a time, the same ID on every refetch.
+- One exception: Eightfold has listed a posting twice for hours at a time, the same ID on every refetch. Its PCSX search is treated the same way.
 - Such a snapshot is partial: another posting may be missing. Its postings are appended, but none of the firm's rows are pruned, and the run doesn't fail.
 - Only the daily run uses it. Board Health, live validation, Backfill and Full Refresh treat the board as failed.
 

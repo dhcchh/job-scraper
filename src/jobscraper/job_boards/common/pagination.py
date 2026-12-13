@@ -76,16 +76,23 @@ def paginate_with_retries(
     items_key: str,
     id_key: str = "id",
     workers: int = 1,
+    envelope_key: str | None = None,
 ) -> list[dict]:
-    """Fetch every page, optionally in parallel after the first."""
+    """Fetch every page, optionally in parallel after the first.
+
+    `envelope_key` names the field a response nests its page in, if any.
+    """
     pages = _PageFormat(total_key, items_key, id_key)
 
-    def fetch_page(cursor: int) -> dict:
+    def fetch_page(cursor: int) -> object:
         response = get_with_retries(
             source, identifier, url,
             params={cursor_param: cursor, page_size_param: page_size},
         )
-        return response.json()
+        payload = response.json()
+        if envelope_key is None:
+            return payload
+        return payload.get(envelope_key) if isinstance(payload, dict) else None
 
     if workers > 1:
         try:

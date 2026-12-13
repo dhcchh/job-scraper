@@ -81,6 +81,29 @@ def test_load_boards_accepts_tiktok_city_codes(tmp_path, token):
     assert [board["token"] for board in load_boards(path)] == [token]
 
 
+def test_load_boards_accepts_bytedance_city_codes(tmp_path):
+    path = _write(tmp_path, "bytedance_boards.toml", '''
+        [[boards]]
+        token = "CT_163"
+        firm = "ByteDance"
+        company_type = "Consumer Comms/Social"
+    ''')
+    assert [board["token"] for board in load_boards(path)] == ["CT_163"]
+
+
+@pytest.mark.parametrize(
+    "token", ["paypal/paypal.com/Singapore", "morgan-stanley/careers.ms.co.uk/Hong Kong"]
+)
+def test_load_boards_accepts_eightfold_pcsx_tokens(tmp_path, token):
+    path = _write(tmp_path, "eightfold_pcsx_boards.toml", f'''
+        [[boards]]
+        token = "{token}"
+        firm = "PayPal"
+        company_type = "Fintech"
+    ''')
+    assert [board["token"] for board in load_boards(path)] == [token]
+
+
 def test_load_boards_rejects_unknown_fields(tmp_path):
     path = _write(
         tmp_path,
@@ -114,6 +137,14 @@ def test_load_boards_rejects_unknown_fields(tmp_path):
         ("tiktok_boards.toml", "ct_163"),
         ("tiktok_boards.toml", "CT_163, CT_94"),
         ("tiktok_boards.toml", "CN_25"),
+        ("bytedance_boards.toml", "Singapore"),
+        ("eightfold_pcsx_boards.toml", "paypal"),
+        ("eightfold_pcsx_boards.toml", "paypal/paypal.com"),
+        ("eightfold_pcsx_boards.toml", "paypal/paypal/Singapore"),
+        ("eightfold_pcsx_boards.toml", "PayPal/paypal.com/Singapore"),
+        ("eightfold_pcsx_boards.toml", "paypal/paypal.com/Hong  Kong"),
+        ("eightfold_pcsx_boards.toml", "paypal/paypal.com/Singapore/x"),
+        ("eightfold_pcsx_boards.toml", "paypal/paypal.com/Singapore, SG"),
     ],
 )
 def test_load_boards_rejects_malformed_provider_tokens(tmp_path, filename, token):

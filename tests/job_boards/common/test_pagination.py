@@ -60,6 +60,39 @@ def test_paginate_with_retries_gets_cursor_as_query_params(monkeypatch):
     assert params_seen == [{"offset": 0, "limit": 2}, {"offset": 2, "limit": 2}]
 
 
+def test_paginate_with_retries_reads_pages_nested_in_an_envelope(monkeypatch):
+    pages = {
+        0: {"status": 200, "data": {"count": 3, "positions": [{"id": 0}, {"id": 1}]}},
+        2: {"status": 200, "data": {"count": 3, "positions": [{"id": 2}]}},
+    }
+    monkeypatch.setattr(
+        http._session, "get",
+        lambda url, params=None, timeout=None: FakeResponse(pages[params["start"]]),
+    )
+
+    items = pagination.paginate_with_retries(
+        "test", "acme", "https://x/search",
+        cursor_param="start", page_size_param="num", page_size=2,
+        total_key="count", items_key="positions", envelope_key="data",
+    )
+
+    assert [item["id"] for item in items] == [0, 1, 2]
+
+
+@pytest.mark.parametrize("payload", [{"status": 500, "data": None}, ["not", "an", "object"]])
+def test_paginate_with_retries_rejects_a_missing_envelope(monkeypatch, payload):
+    monkeypatch.setattr(
+        http._session, "get", lambda url, params=None, timeout=None: FakeResponse(payload)
+    )
+
+    with pytest.raises(http.IncompleteBoardResponse, match="not an object"):
+        pagination.paginate_with_retries(
+            "test", "acme", "https://x/search",
+            cursor_param="start", page_size_param="num", page_size=2,
+            total_key="count", items_key="positions", envelope_key="data",
+        )
+
+
 def _get_pages(monkeypatch, page_for_call):
     """Fake requests.get: page_for_call(offset, nth_call_for_that_offset)
     returns the payload (or an ErrorResponse) for each request."""

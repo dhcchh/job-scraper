@@ -22,10 +22,12 @@ LEVER_BOARDS = _BOARDS["lever"]
 ASHBY_BOARDS = _BOARDS["ashby"]
 SMARTRECRUITERS_BOARDS = _BOARDS["smartrecruiters"]
 EIGHTFOLD_BOARDS = _BOARDS["eightfold"]
+EIGHTFOLD_PCSX_BOARDS = _BOARDS["eightfold_pcsx"]
 RECRUITEE_BOARDS = _BOARDS["recruitee"]
 AMAZON_BOARDS = _BOARDS["amazon"]
 APPLE_BOARDS = _BOARDS["apple"]
 TIKTOK_BOARDS = _BOARDS["tiktok"]
+BYTEDANCE_BOARDS = _BOARDS["bytedance"]
 
 
 def board_sources() -> list[tuple[str, str, list[dict]]]:

@@ -15,6 +15,10 @@ than the response's `count` fails the board.
 Each posting names one city. The listing has no date of its own, so the
 first-published date is the creation time the posting ID encodes. Its salary
 fields were empty on every Singapore posting checked.
+
+ByteDance's careers site runs on the same system, with the same search and
+posting fields, so its client reuses `search_city_postings` and
+`posting_fields`.
 """
 
 import datetime
@@ -57,34 +61,53 @@ def fetch_tiktok_jobs(
     scraped_date: datetime.date | None = None,
 ) -> list[Job]:
     """Fetch and normalize every open TikTok posting in the token's cities."""
+    return jobs_from(
+        "tiktok", token, fetch_tiktok_postings(token), _to_job, firm, company_type, scraped_date
+    )
+
+
+def fetch_tiktok_postings(token: str) -> list[dict]:
+    """Return lifeattiktok.com's raw postings in the token's cities."""
+    return search_city_postings("tiktok", token, _SEARCH_URL, headers=_HEADERS)
+
+
+def search_city_postings(
+    source: str, token: str, url: str, *, headers: dict[str, str]
+) -> list[dict]:
+    """Return the postings a city search lists in the token's cities.
+
+    An error code, a list shorter than its `count`, or a missing or repeated
+    ID fails the board. A posting outside the token's cities is dropped.
+    """
     cities = token.split(",")
     response = post_with_retries(
-        "tiktok",
+        source,
         token,
-        _SEARCH_URL,
+        url,
         json={"location_code_list": cities, "keyword": "", "limit": _LIMIT, "offset": 0},
-        headers=_HEADERS,
+        headers=headers,
     )
     payload = response.json()
     if not isinstance(payload, dict) or payload.get("code") != 0:
         raise IncompleteBoardResponse(
-            f"tiktok[{token}]: search failed: {_describe(payload)}"
+            f"{source}[{token}]: search failed: {_describe(payload)}"
         )
     data = payload.get("data")
-    raw_jobs = require_job_list(data, "tiktok", token, key="job_post_list")
+    raw_jobs = require_job_list(data, source, token, key="job_post_list")
     count = data.get("count")
     if isinstance(count, bool) or not isinstance(count, int) or count != len(raw_jobs):
         raise IncompleteBoardResponse(
-            f"tiktok[{token}]: {len(raw_jobs)} posting(s) returned of count {count!r}"
+            f"{source}[{token}]: {len(raw_jobs)} posting(s) returned of count {count!r}"
         )
     in_scope = [raw for raw in raw_jobs if _city_code(raw) in cities]
     if len(in_scope) < len(raw_jobs):
         logger.info(
-            "tiktok[%s]: dropped %d posting(s) outside the token's cities",
+            "%s[%s]: dropped %d posting(s) outside the token's cities",
+            source,
             token,
             len(raw_jobs) - len(in_scope),
         )
-    return jobs_from("tiktok", token, in_scope, _to_job, firm, company_type, scraped_date)
+    return in_scope
 
 
 def _describe(payload: object) -> str:
@@ -105,28 +128,35 @@ def _to_job(
         firm,
         company_type,
         scraped_date,
-        job_id=raw["id"],
-        title=(raw.get("title") or "").strip(),
-        department=_name(raw.get("job_category")),
-        location=_location(raw.get("city_info") or {}),
+        **posting_fields(raw),
         url=_JOB_URL.format(id=raw["id"]),
-        first_published=_created_date(raw["id"], scraped_date),
+        first_published=id_created_date(raw["id"], scraped_date),
+    )
+
+
+def posting_fields(raw: dict) -> dict:
+    """The `build_job` fields a posting gives the same way on both sites."""
+    return {
+        "job_id": raw["id"],
+        "title": (raw.get("title") or "").strip(),
+        "department": _name(raw.get("job_category")),
+        "location": _location(raw.get("city_info") or {}),
         # "Intern", or "Regular" with a subject such as "Bachelor/Master
         # Graduate - 2027 Start": a seniority fallback for a title without one.
-        employment_type=" ".join(
+        "employment_type": " ".join(
             name
             for name in (_name(raw.get("recruit_type")), _name(raw.get("job_subject")))
             if name
         ),
-        description=lambda: "\n\n".join(
+        "description": lambda: "\n\n".join(
             text.strip()
             for text in (raw.get("description"), raw.get("requirement"))
             if text and text.strip()
         ),
-    )
+    }
 
 
-def _created_date(post_id: object, scraped_date: datetime.date) -> str:
+def id_created_date(post_id: object, scraped_date: datetime.date) -> str:
     """The UTC date a posting ID encodes, or "" if it encodes no plausible one."""
     try:
         seconds = int(str(post_id)) >> _ID_TIME_SHIFT
@@ -139,11 +169,22 @@ def _created_date(post_id: object, scraped_date: datetime.date) -> str:
 
 
 def _name(entry: object) -> str:
-    return ((entry or {}).get("en_name") or "").strip() if isinstance(entry, dict) else ""
+    """An entry's English name: `en_name`, or `name.en_us` on ByteDance's
+    job subjects."""
+    if not isinstance(entry, dict):
+        return ""
+    name = entry.get("en_name")
+    if not name and isinstance(entry.get("name"), dict):
+        name = entry["name"].get("en_us")
+    return name.strip() if isinstance(name, str) else ""
 
 
 def _location(city_info: dict) -> str:
-    """Name the city and the country at the top of its parent chain."""
+    """Name the city and the country at the top of its parent chain.
+
+    ByteDance's city entries have no parent chain, so they name the city
+    alone.
+    """
     country = ""
     node = city_info.get("parent")
     while isinstance(node, dict):

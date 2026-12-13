@@ -78,10 +78,11 @@ live writes.
 - Posting identity is `(firm, job_id)`. Validate external IDs before using
   them. Missing or duplicate IDs invalidate a board snapshot; silently
   skipping them would allow false closures.
-  Eightfold is the one exception. Its pages can add up to the total but
-  list one posting twice. That snapshot is partial: the daily scrape
-  appends its distinct postings but prunes none of the firm's rows, and
-  doesn't fail. Every other command treats the board as failed.
+  Eightfold, through either API, is the one exception. Its pages can add
+  up to the total but list one posting twice. That snapshot is partial:
+  the daily scrape appends its distinct postings but prunes none of the
+  firm's rows, and doesn't fail. Every other command treats the board as
+  failed.
   A multi-token firm is eligible for pruning only when every token succeeds.
   Apple reorders tied rows across its pages, so a row repeated on two pages
   is repaired by refetching them, not rejected. The distinct rows must still
@@ -120,6 +121,11 @@ live writes.
     office uses the alpha-3 code in `countryID`, then Apple's country name.
   - TikTok names one city per posting. Its country is the top of the
     city's parent chain.
+  - ByteDance shares TikTok's search and posting fields, but its city has
+    no parent chain, so it names the city alone. A posting TikTok's site
+    also lists stays TikTok's.
+  - Eightfold PCSX reads `locations`, not `standardizedLocations`, whose
+    "Tokyo, Tokyo, JP" and bare "SG" don't resolve to a country.
 - Region decisions live in `classify_region.py`; keep its country sets
   disjoint. Exclude a posting only if every office is excluded. Unknown
   locations remain visible in coverage reports.

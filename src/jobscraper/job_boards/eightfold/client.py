@@ -66,8 +66,8 @@ def _to_job(
         department=raw.get("department", ""),
         location=_location(raw),
         url=raw.get("canonicalPositionUrl", ""),
-        updated_at=_epoch_date(raw.get("t_update")),
-        first_published=_epoch_date(raw.get("t_create")),
+        updated_at=epoch_date(raw.get("t_update")),
+        first_published=epoch_date(raw.get("t_create")),
         description=lambda: (raw.get("job_description") or "").strip(),
     )
 
@@ -78,7 +78,7 @@ def _location(raw: dict) -> str:
     return normalize_locations(entries)
 
 
-def _epoch_date(epoch_seconds: int | str | None) -> str:
+def epoch_date(epoch_seconds: int | str | None) -> str:
     """Convert epoch seconds to an ISO date."""
     if not epoch_seconds:
         return ""

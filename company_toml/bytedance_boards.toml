@@ -1,0 +1,6 @@
+# ByteDance job boards to scrape.
+
+[[boards]]
+token = "CT_163"
+firm = "ByteDance"
+company_type = "Consumer Comms/Social"

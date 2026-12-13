@@ -216,11 +216,11 @@ def test_epoch_date_tolerates_a_numeric_string(monkeypatch):
     # Real-data shape is an int; a numeric string is tolerated the same way
     # rather than raising and failing the whole board's fetch over one
     # field's type.
-    assert client._epoch_date("1787875200") == client._epoch_date(1787875200)
+    assert client.epoch_date("1787875200") == client.epoch_date(1787875200)
 
 
 def test_epoch_date_degrades_to_empty_on_non_numeric_value():
-    assert client._epoch_date("not-a-timestamp") == ""
+    assert client.epoch_date("not-a-timestamp") == ""
 
 
 def test_fetch_eightfold_jobs_raises_on_http_error(monkeypatch):

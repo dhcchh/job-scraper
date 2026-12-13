@@ -63,11 +63,12 @@ Older roles are in the job tracker, unlocked with points.
 - Lever
 - Ashby
 - SmartRecruiters
-- Eightfold
+- Eightfold (its v2 API, or PCSX search for tenants on its newer careers site)
 - Recruitee
 - Amazon (amazon.jobs)
 - Apple (jobs.apple.com)
 - TikTok (lifeattiktok.com)
+- ByteDance (joinbytedance.com)
 
 Firms and tokens live in [`company_toml/`](company_toml/).
 
@@ -179,7 +180,7 @@ For the DM:
 
 ## Adding or changing a board
 
-Add an entry to `company_toml/<provider>_boards.toml`. The provider is one of Greenhouse, Lever, Ashby, SmartRecruiters, Eightfold, Recruitee, Amazon, Apple or TikTok.
+Add an entry to `company_toml/<provider>_boards.toml`. The provider is one of `greenhouse`, `lever`, `ashby`, `smartrecruiters`, `eightfold`, `eightfold_pcsx`, `recruitee`, `amazon`, `apple`, `tiktok` or `bytedance`.
 
 ```toml
 [[boards]]
@@ -201,7 +202,15 @@ company_type = "Fintech"
 - **TikTok:** the token lists lifeattiktok.com city codes, separated by commas. `"CT_163"` is Singapore.
   - Only postings in the listed cities are kept.
   - One request returns a city's whole listing. A response shorter than its own count fails the board.
-- **Eightfold, Amazon, Apple and TikTok:** the endpoints are undocumented. Validate each tenant, category, team or city first.
+- **ByteDance:** the token lists city codes, as TikTok's does. `"CT_163"` is Singapore.
+  - A posting TikTok's site also lists is left to the TikTok board, so it isn't in the sheet twice.
+  - The board also fetches TikTok's listing for its cities, and fails if it can't.
+- **Eightfold PCSX:** for an Eightfold tenant whose `/api/apply/v2/jobs` answers 403 "Not authorized for PCSX".
+  - The token is the tenant's eightfold.ai subdomain, its careers domain and one location, separated by slashes: `"paypal/paypal.com/Singapore"`.
+  - Take the domain from the `domain=` parameter the careers page sends.
+  - Only postings with an office naming the location are kept.
+  - The source column says Eightfold, as for the v2 API.
+- **Eightfold, Amazon, Apple, TikTok and ByteDance:** the endpoints are undocumented. Validate each tenant, category, team, city or location first.
 
 Then check it:
 

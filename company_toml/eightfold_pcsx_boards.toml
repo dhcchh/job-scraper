@@ -1,0 +1,6 @@
+# Eightfold PCSX job boards to scrape.
+
+[[boards]]
+token = "paypal/paypal.com/Singapore"
+firm = "PayPal"
+company_type = "Fintech"

@@ -15,10 +15,13 @@ PROVIDER_LABELS: dict[str, str] = {
     "ashby": "Ashby",
     "smartrecruiters": "SmartRecruiters",
     "eightfold": "Eightfold",
+    # The same vendor's newer search API, so the sheet names it the same.
+    "eightfold_pcsx": "Eightfold",
     "recruitee": "Recruitee",
     "amazon": "Amazon",
     "apple": "Apple",
     "tiktok": "TikTok",
+    "bytedance": "ByteDance",
 }
 
 PROVIDERS: tuple[str, ...] = tuple(PROVIDER_LABELS)
@@ -41,6 +44,13 @@ _AMAZON_TOKEN_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _APPLE_TOKEN_RE = re.compile(r"^[A-Z0-9]+(?:/[A-Z0-9]+)?(?:,[A-Z0-9]+(?:/[A-Z0-9]+)?)*$")
 # lifeattiktok.com city codes, such as "CT_163" (Singapore).
 _TIKTOK_TOKEN_RE = re.compile(r"^CT_[0-9]+(?:,CT_[0-9]+)*$")
+# An eightfold.ai subdomain, the tenant's careers domain and one location,
+# such as "paypal/paypal.com/Singapore".
+_EIGHTFOLD_PCSX_TOKEN_RE = re.compile(
+    r"^[a-z0-9]+(?:-[a-z0-9]+)*"
+    r"/[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+"
+    r"/[A-Za-z]+(?: [A-Za-z]+)*$"
+)
 
 
 class BoardConfig(TypedDict):
@@ -181,6 +191,15 @@ def _validate_token(
         "tiktok": (
             _TIKTOK_TOKEN_RE,
             "comma-separated lifeattiktok.com city codes such as 'CT_163'",
+        ),
+        "bytedance": (
+            _TIKTOK_TOKEN_RE,
+            "comma-separated ByteDance city codes such as 'CT_163'",
+        ),
+        "eightfold_pcsx": (
+            _EIGHTFOLD_PCSX_TOKEN_RE,
+            "an eightfold.ai subdomain, careers domain and location separated "
+            "by slashes, such as 'paypal/paypal.com/Singapore'",
         ),
     }.get(
         provider,

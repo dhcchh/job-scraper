@@ -211,6 +211,11 @@ Lead, Senior, Mid, Junior, Intern, Graduate.
   country name.
 - TikTok names one city per posting. Its country is the top of the city's
   parent chain (city, state, country).
+- ByteDance names one city per posting too, but its city has no parent
+  chain, so the location is the city alone.
+- Eightfold PCSX uses each posting's `locations`, not its
+  `standardizedLocations`: the standardized "Tokyo, Tokyo, JP" and a bare
+  "SG" don't resolve to a country, so they would land in RoW.
 
 ## Dates
 
@@ -220,19 +225,26 @@ Lead, Senior, Mid, Junior, Intern, Graduate.
   ID encodes: the ID's top 32 bits are the creation time in Unix seconds.
   On ByteDance's search, which shares the ID scheme and does give a publish
   time, 197 of 200 IDs matched it within a day (2026-11-21).
+- ByteDance's first-published date is its `publish_time`, else the date its
+  ID encodes.
+- Eightfold PCSX's first-published date is its `postedTs`. It gives no
+  update date.
 
 ## Descriptions
 
 - Only firms in `FIRMS_NEEDING_DESCRIPTION` get one: QRT and Squarepoint.
 - Never from SmartRecruiters.
 - Apple's is the search result's summary, not the full posting.
-- TikTok's is the posting's description followed by its requirements.
+- TikTok's and ByteDance's is the posting's description followed by its
+  requirements.
+- Eightfold PCSX's search returns none.
 
 ## Salary
 
 - Lever and Ashby only.
-- TikTok's listing has salary fields, but they were empty on every Singapore
-  posting checked (2026-11-21), so they aren't read.
+- TikTok's and ByteDance's listings have salary fields, but they were empty
+  on every Singapore posting checked (2026-11-21 and 2026-12-13), so they
+  aren't read.
 - Greenhouse offers structured ranges through its
   [job-detail endpoint](https://docs.greenhouse.io/job-board.html#retrieve-a-job)
   (`pay_transparency=true`). This project doesn't call it. Per the Greenhouse

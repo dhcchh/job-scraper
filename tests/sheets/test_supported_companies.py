@@ -15,6 +15,8 @@ def _set_boards(
     amazon=(),
     apple=(),
     tiktok=(),
+    bytedance=(),
+    eightfold_pcsx=(),
 ):
     monkeypatch.setattr(supported_companies.config, "GREENHOUSE_BOARDS", list(greenhouse))
     monkeypatch.setattr(supported_companies.config, "LEVER_BOARDS", list(lever))
@@ -25,6 +27,8 @@ def _set_boards(
     monkeypatch.setattr(supported_companies.config, "AMAZON_BOARDS", list(amazon))
     monkeypatch.setattr(supported_companies.config, "APPLE_BOARDS", list(apple))
     monkeypatch.setattr(supported_companies.config, "TIKTOK_BOARDS", list(tiktok))
+    monkeypatch.setattr(supported_companies.config, "BYTEDANCE_BOARDS", list(bytedance))
+    monkeypatch.setattr(supported_companies.config, "EIGHTFOLD_PCSX_BOARDS", list(eightfold_pcsx))
 
 
 def _board(token, firm, company_type):
