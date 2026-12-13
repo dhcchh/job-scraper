@@ -7,6 +7,7 @@ import pytest
 
 from jobscraper import main
 from jobscraper.models import Job
+from jobscraper.sheets import prune_holds
 from jobscraper.sheets.writer import PrunePlan
 
 
@@ -49,6 +50,14 @@ def _patch_sheet_functions(monkeypatch, prune_calls, append_calls=None):
     # calling _patch_sheet_functions.
     monkeypatch.setattr(main, "send_digest", lambda new_jobs, spreadsheet_url: None)
     monkeypatch.setattr(main, "send_alerts", lambda jobs, spreadsheet_url: None)
+    # No holds tab by default, so every hold is on its first day. A test of
+    # holds across runs replaces both.
+    monkeypatch.setattr(
+        main.prune_holds, "load_holds", lambda spreadsheet: prune_holds.HoldsTab(None, {})
+    )
+    monkeypatch.setattr(
+        main.prune_holds, "save_holds", lambda spreadsheet, tab, holds: None
+    )
 
     def fake_append_jobs(worksheet, jobs, existing_keys=None):
         if append_calls is not None:
@@ -548,13 +557,14 @@ def test_run_holds_back_prune_for_a_board_that_returned_nothing(monkeypatch, tmp
     prune_calls: list[set[str]] = []
     _patch_sheet_functions(monkeypatch, prune_calls)
     apply_calls = _patch_stale_rows(monkeypatch, "Acme", 12)
+    monkeypatch.setattr(main, "_today", lambda: datetime.date(2026, 12, 8))
     summary_path = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary_path))
 
     with pytest.raises(
         RuntimeError,
         match=r"prune held back for: Acme \(board returned 0 postings; "
-        r"would prune all 12 tracked row\(s\)\)",
+        r"would prune all 12 tracked row\(s\); held since 2026-12-08\)",
     ):
         main.run()
 
@@ -1034,3 +1044,107 @@ def test_run_rereads_only_the_tabs_that_got_appends(monkeypatch):
     expected = Counter(main.JOB_TABS)
     expected["SWE/DE - PAC"] += 1  # its append may have moved rows
     assert Counter(planned) == expected
+
+
+def test_run_appends_a_partial_snapshot_but_prunes_none_of_its_firm(
+    monkeypatch, tmp_path
+):
+    from jobscraper.job_boards.common.jobs import PartialSnapshot
+
+    monkeypatch.setattr(main.config, "GREENHOUSE_BOARDS", [
+        {"token": "acme", "firm": "Acme", "company_type": "Big Tech"},
+    ])
+    prune_calls: list[set[str]] = []
+    append_calls: list = []
+    _patch_sheet_functions(monkeypatch, prune_calls, append_calls)
+    monkeypatch.setattr(main.config, "EIGHTFOLD_BOARDS", [
+        {"token": "mlp", "firm": "Millennium", "company_type": "Prop Trading/Hedge Fund"},
+    ])
+    kept = _job("Millennium", "1", location="Singapore")
+
+    def partial(*args):
+        raise PartialSnapshot("duplicate id: 2", [kept])
+
+    monkeypatch.setattr(main.fetchers, "fetch_eightfold_jobs", partial)
+    monkeypatch.setattr(main.fetchers, "fetch_greenhouse_jobs", lambda *a: [])
+    summary_path = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary_path))
+
+    main.run()  # a partial snapshot doesn't fail the run
+
+    assert ("SWE/DE - PAC", [kept]) in append_calls
+    assert all(fetched == {"Acme"} for fetched in prune_calls)
+    content = summary_path.read_text()
+    assert "Job scraper run: success" in content
+    assert "Boards fetched: 1/2 -- partial: Millennium" in content
+    assert "### Partial snapshots" in content
+    assert "- Millennium: eightfold: PartialSnapshot: duplicate id: 2" in content
+
+
+def test_run_releases_a_partial_drop_on_its_third_day(monkeypatch, tmp_path):
+    monkeypatch.setattr(main.config, "GREENHOUSE_BOARDS", [
+        {"token": "gemini", "firm": "Gemini", "company_type": "Crypto"},
+    ])
+    still_open = [_job("Gemini", f"open-{n}") for n in range(2)]
+    monkeypatch.setattr(main.fetchers, "fetch_greenhouse_jobs", lambda *a: still_open)
+    _patch_sheet_functions(monkeypatch, [])
+    gone = frozenset(f"gone-{n}" for n in range(10))
+
+    def fake_plan_prune(worksheet, jobs, fetched_boards):
+        if worksheet != "SWE/DE - RoW" or "Gemini" not in fetched_boards:
+            return PrunePlan(worksheet, {}, Counter(), frozenset())
+        return PrunePlan(
+            worksheet,
+            {"Gemini": list(range(1, 11))},
+            Counter({"Gemini": 12}),
+            frozenset(),
+            {"Gemini": gone},
+        )
+
+    apply_calls = []
+
+    def fake_apply_prune(plan, held_back):
+        apply_calls.append(set(held_back))
+        return sum(
+            len(rows) for board, rows in plan.closed_rows.items() if board not in held_back
+        )
+
+    # The holds tab, kept between runs.
+    stored = [prune_holds.HoldsTab(None, {})]
+    monkeypatch.setattr(main, "plan_prune", fake_plan_prune)
+    monkeypatch.setattr(main, "apply_prune", fake_apply_prune)
+    monkeypatch.setattr(main.prune_holds, "load_holds", lambda spreadsheet: stored[-1])
+    monkeypatch.setattr(
+        main.prune_holds,
+        "save_holds",
+        lambda spreadsheet, tab, holds: stored.append(
+            prune_holds.HoldsTab(None, dict(holds))
+        ),
+    )
+    summary_path = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary_path))
+
+    for day, morning_and_evening in ((8, 2), (9, 1)):
+        monkeypatch.setattr(main, "_today", lambda day=day: datetime.date(2026, 12, day))
+        for _ in range(morning_and_evening):
+            with pytest.raises(
+                RuntimeError,
+                match=rf"Gemini \(would prune 10 of 12 tracked row\(s\); day "
+                rf"{day - 7} of 3 before automatic release\)",
+            ):
+                main.run()
+
+    monkeypatch.setattr(main, "_today", lambda: datetime.date(2026, 12, 10))
+    apply_calls.clear()
+    main.run()
+
+    assert all(held_back == set() for held_back in apply_calls)
+    assert stored[-1].holds == {}
+    content = summary_path.read_text()
+    assert "Job scraper run: success" in content
+    assert "Pruned: 10 closed posting(s)" in content
+    assert "### Prune released automatically" in content
+    assert (
+        "- Gemini: would prune 10 of 12 tracked row(s); the same rows were "
+        "missing on 3 days since 2026-12-08"
+    ) in content

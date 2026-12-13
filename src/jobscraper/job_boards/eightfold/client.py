@@ -4,9 +4,10 @@ import datetime
 
 from jobscraper.enrichment.normalize_location import normalize_locations
 from jobscraper.job_boards.common.pagination import paginate_with_retries
-from jobscraper.job_boards.common.jobs import build_job, jobs_from
+from jobscraper.job_boards.common.jobs import build_job, jobs_or_partial
 from jobscraper.models import Job, normalize_date
 
+# The API returns at most 10 postings a page, whatever `num` asks for.
 _PAGE_SIZE = 10
 
 _WORKERS = 8
@@ -19,11 +20,21 @@ def fetch_eightfold_jobs(
     *,
     scraped_date: datetime.date | None = None,
 ) -> list[Job]:
-    """Fetch and normalize all open jobs for an Eightfold board."""
+    """Fetch and normalize all open jobs for an Eightfold board.
+
+    Millennium's listing has repeated a posting for hours at a time
+    (2026-11-28, 12-07 and 12-13), the same ID on every refetch, so a
+    snapshot that repeats an ID is kept for appending only.
+    """
     url = f"https://{board_slug}.eightfold.ai/api/apply/v2/jobs"
-    raw_jobs = _fetch_all_pages(board_slug, url)
-    return jobs_from(
-        "eightfold", board_slug, raw_jobs, _to_job, firm, company_type, scraped_date
+    return jobs_or_partial(
+        "eightfold",
+        board_slug,
+        lambda: _fetch_all_pages(board_slug, url),
+        _to_job,
+        firm,
+        company_type,
+        scraped_date,
     )
 
 

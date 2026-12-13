@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable
 
 from jobscraper.board_config import PROVIDER_LABELS
 from jobscraper.enrichment.classify_seniority import classify_seniority
+from jobscraper.job_boards.common.http import IncompleteBoardResponse, RepeatedIds
 from jobscraper.models import (
     FIRMS_NEEDING_DESCRIPTION,
     Job,
@@ -17,6 +18,38 @@ logger = logging.getLogger(__name__)
 
 # A client's converter: (raw posting, firm, company_type, scraped_date).
 ToJob = Callable[[dict, str, str, datetime.date], Job]
+
+
+class PartialSnapshot(IncompleteBoardResponse):
+    """A board's postings from a snapshot that may be missing some.
+
+    The daily scrape appends `jobs` but prunes none of the firm's rows.
+    Every other command treats the board as failed.
+    """
+
+    def __init__(self, message: str, jobs: list[Job]):
+        super().__init__(message)
+        self.jobs = jobs
+
+
+def jobs_or_partial(
+    provider: str,
+    token: str,
+    fetch_raw: Callable[[], list[dict]],
+    to_job: ToJob,
+    firm: str,
+    company_type: str,
+    scraped_date: datetime.date | None,
+) -> list[Job]:
+    """Convert a board's postings, raising `PartialSnapshot` on a repeated ID."""
+    try:
+        raw_jobs = fetch_raw()
+    except RepeatedIds as exc:
+        jobs = jobs_from(
+            provider, token, exc.items, to_job, firm, company_type, scraped_date
+        )
+        raise PartialSnapshot(str(exc), jobs) from exc
+    return jobs_from(provider, token, raw_jobs, to_job, firm, company_type, scraped_date)
 
 
 def build_job(

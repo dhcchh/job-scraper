@@ -1,5 +1,6 @@
 """Fetch configured boards, route jobs to sheet tabs, and prune closed posts."""
 
+import datetime
 import logging
 from collections import Counter
 from collections.abc import Mapping
@@ -13,6 +14,7 @@ from jobscraper.enrichment.classify_roles import CATEGORIES
 from jobscraper.job_boards import fetchers
 from jobscraper.models import Job
 from jobscraper.routing import JOB_TABS, route_job
+from jobscraper.sheets import prune_holds
 from jobscraper.sheets.supported_companies import sync_and_announce
 from jobscraper.sheets.writer import (
     PrunePlan,
@@ -44,11 +46,27 @@ def run() -> None:
     all_jobs: list[Job] = []
     succeeded_firms: set[str] = set()
     failed_firms: dict[str, str] = {}
+    partial_firms: dict[str, str] = {}
     succeeded_entries = 0
     for result in fetchers.fetch_boards(
         board_sources, retry_failed_after=BOARD_RETRY_DELAY_SECONDS
     ):
         firm = result.board["firm"]
+        if result.partial:
+            logger.warning(
+                "%s[%s]: incomplete snapshot (%s); appending its %d posting(s) "
+                "but pruning none of the firm's rows",
+                result.source,
+                firm,
+                result.error,
+                len(result.jobs),
+            )
+            reason = f"{result.source}: {fetchers.describe_error(result.error)}"
+            partial_firms[firm] = (
+                f"{partial_firms[firm]}; {reason}" if firm in partial_firms else reason
+            )
+            all_jobs.extend(result.jobs)
+            continue
         if result.error is not None:
             logger.error(
                 "%s[%s]: failed to fetch after retries, skipping this "
@@ -68,15 +86,16 @@ def run() -> None:
 
     total_boards = sum(len(boards) for _source, boards, _fetch in board_sources)
 
-    # Any failed token makes that firm's postings unsafe to prune.
-    fetched_firms = succeeded_firms - failed_firms.keys()
+    # Any failed or partial token makes that firm's postings unsafe to prune.
+    fetched_firms = succeeded_firms - failed_firms.keys() - partial_firms.keys()
 
     logger.info(
-        "fetched %d jobs total across %d/%d board(s)%s",
+        "fetched %d jobs total across %d/%d board(s)%s%s",
         len(all_jobs),
         succeeded_entries,
         total_boards,
         f" -- failed: {', '.join(sorted(failed_firms))}" if failed_firms else "",
+        f" -- partial: {', '.join(sorted(partial_firms))}" if partial_firms else "",
     )
 
     jobs_by_tab: dict[str, list[Job]] = {tab: [] for tab in JOB_TABS}
@@ -108,16 +127,29 @@ def run() -> None:
     }
 
     # Check the whole existing footprint before any job tab is changed.
-    held_back: dict[str, str] = {}
+    fetched_counts = Counter(job.board for job in all_jobs)
+    tripped: dict[str, str] = {}
     for firm, reason in held_back_prunes(
-        prune_plans.values(),
-        fetched_counts=Counter(job.board for job in all_jobs),
+        prune_plans.values(), fetched_counts=fetched_counts
     ).items():
         if firm in config.FORCE_PRUNE_FIRMS:
             logger.warning("prune guard overridden for %s: %s", firm, reason)
         else:
-            logger.warning("prune held back for %s: %s", firm, reason)
-            held_back[firm] = reason
+            tripped[firm] = reason
+    holds_tab = prune_holds.load_holds(spreadsheet)
+    review = prune_holds.review_holds(
+        holds_tab.holds,
+        tripped,
+        prune_plans.values(),
+        fetched_counts,
+        evaluated=fetched_firms,
+        today=_today(),
+    )
+    for firm, reason in review.released.items():
+        logger.warning("prune released automatically for %s: %s", firm, reason)
+    for firm, reason in review.held_back.items():
+        logger.warning("prune held back for %s: %s", firm, reason)
+    held_back = review.held_back
 
     newly_appended_by_tab: dict[str, list[Job]] = {}
     for tab, plan in prune_plans.items():
@@ -153,6 +185,8 @@ def run() -> None:
         excluded_count=excluded_count,
         tab_stats=tab_stats,
         held_back=held_back,
+        released=review.released,
+        partial_firms=partial_firms,
     )
     locations = unresolved_locations(
         job for jobs in newly_appended_by_tab.values() for job in jobs
@@ -182,6 +216,9 @@ def run() -> None:
         ],
         spreadsheet_url=spreadsheet.url,
     )
+    # Last, so a failed write here can't stop the summary or the alerts. If
+    # it fails, the next run counts from the holds as they were.
+    prune_holds.save_holds(spreadsheet, holds_tab, review.holds)
 
     problems = []
     if failed_firms:
@@ -190,6 +227,10 @@ def run() -> None:
         problems.append("prune held back for: " + _with_reasons(held_back))
     if problems:
         raise RuntimeError("scrape completed with " + "; ".join(problems))
+
+
+def _today() -> datetime.date:
+    return datetime.date.today()
 
 
 def _with_reasons(reasons: Mapping[str, str]) -> str:
@@ -207,10 +248,14 @@ def _build_summary_markdown(
     noise_count: int,
     excluded_count: int,
     tab_stats: dict[str, tuple[int, int, int]],
-    held_back: dict[str, str] | None = None,
+    held_back: Mapping[str, str] | None = None,
+    released: Mapping[str, str] | None = None,
+    partial_firms: Mapping[str, str] | None = None,
 ) -> str:
     """Build the GitHub Actions run summary."""
     held_back = held_back or {}
+    released = released or {}
+    partial_firms = partial_firms or {}
     total_appended = sum(appended for _count, appended, _pruned in tab_stats.values())
     total_pruned = sum(pruned for _count, _appended, pruned in tab_stats.values())
 
@@ -221,7 +266,8 @@ def _build_summary_markdown(
         f"Spreadsheet: [{spreadsheet_title}]({spreadsheet_url})",
         "",
         f"- Boards fetched: {succeeded_entries}/{total_boards}"
-        + (f" -- failed: {', '.join(sorted(failed_firms))}" if failed_firms else ""),
+        + (f" -- failed: {', '.join(sorted(failed_firms))}" if failed_firms else "")
+        + (f" -- partial: {', '.join(sorted(partial_firms))}" if partial_firms else ""),
         f"- Jobs fetched: {total_jobs} ({noise_count} filtered as noise, "
         f"{excluded_count} excluded by country)",
         f"- Appended: {total_appended} new row(s)",
@@ -262,6 +308,33 @@ def _build_summary_markdown(
             "",
         ]
         lines += [f"- {firm}: {reason}" for firm, reason in sorted(held_back.items())]
+
+    if released:
+        lines += [
+            "",
+            "### Prune released automatically",
+            "",
+            "These firms were held back on "
+            f"{prune_holds.RELEASE_AFTER_DAYS} different days with the same "
+            "rows missing each time, so the drop was treated as real: their "
+            "closed rows were pruned and their new postings appended.",
+            "",
+        ]
+        lines += [f"- {firm}: {reason}" for firm, reason in sorted(released.items())]
+
+    if partial_firms:
+        lines += [
+            "",
+            "### Partial snapshots",
+            "",
+            "These boards listed a posting twice, so another posting may "
+            "be missing. Their new postings were appended, but none of their "
+            "firms' rows were pruned. This doesn't fail the run. The weekly "
+            "Board Health Check still fails on it, so a board that keeps "
+            "doing this shows up there.",
+            "",
+        ]
+        lines += [f"- {firm}: {reason}" for firm, reason in sorted(partial_firms.items())]
 
     return "\n".join(lines) + "\n"
 

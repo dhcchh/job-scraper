@@ -4,6 +4,7 @@ import threading
 import time
 
 from jobscraper.job_boards import fetchers
+from jobscraper.job_boards.common.jobs import PartialSnapshot
 
 
 def _board(firm, **extra):
@@ -107,6 +108,54 @@ def test_fetch_boards_does_not_retry_or_wait_unless_asked_and_needed(monkeypatch
 
     assert calls == ["Bad", "Good"]
     assert sleeps == []
+
+
+def _partial(firm, attempt):
+    return PartialSnapshot(f"duplicate id: {attempt}", [f"{firm} job {attempt}"])
+
+
+def test_fetch_boards_keeps_a_partial_snapshots_jobs_with_its_error(monkeypatch):
+    monkeypatch.setattr(fetchers.time, "sleep", lambda seconds: None)
+    attempts = []
+
+    def fetch(token, firm, company_type):
+        attempts.append(firm)
+        raise _partial(firm, len(attempts))
+
+    [result] = fetchers.fetch_boards(
+        [("eightfold", [_board("Millennium")], fetch)], retry_failed_after=60
+    )
+
+    # A partial snapshot is retried like a failure; the retry's is kept.
+    assert attempts == ["Millennium", "Millennium"]
+    assert result.partial
+    assert result.jobs == ["Millennium job 2"]
+    assert str(result.error) == "duplicate id: 2"
+
+
+def test_fetch_boards_keeps_an_earlier_partial_snapshot_over_a_failed_retry(
+    monkeypatch,
+):
+    monkeypatch.setattr(fetchers.time, "sleep", lambda seconds: None)
+    attempts = []
+
+    def fetch(token, firm, company_type):
+        attempts.append(firm)
+        if len(attempts) == 1:
+            raise _partial(firm, 1)
+        raise RuntimeError("board unavailable")
+
+    [result] = fetchers.fetch_boards(
+        [("eightfold", [_board("Millennium")], fetch)], retry_failed_after=60
+    )
+
+    assert result.partial
+    assert result.jobs == ["Millennium job 1"]
+
+
+def test_a_failed_board_is_not_partial():
+    assert not fetchers.BoardFetch("ashby", _board("Bad"), [], RuntimeError("x")).partial
+    assert not fetchers.BoardFetch("ashby", _board("Good"), ["job"]).partial
 
 
 def test_describe_error_is_one_bounded_line():

@@ -182,6 +182,46 @@ def test_paginate_rejects_duplicate_ids_even_when_totals_match(monkeypatch, work
     assert calls[0] >= 2  # The whole snapshot was retried before rejecting it.
 
 
+@pytest.mark.parametrize(
+    "pages",
+    [
+        # Across a page boundary: 2 is listed twice and 3 never.
+        {0: [1, 2], 2: [2, 4]},
+        # Within one page.
+        {0: [1, 1], 2: [2, 4]},
+    ],
+)
+def test_paginate_hands_back_each_first_listing_when_ids_keep_repeating(
+    monkeypatch, pages
+):
+    calls = _get_pages(monkeypatch, lambda offset, nth: {
+        "total": 4, "items": [{"id": n, "seen": offset} for n in pages[offset]],
+    })
+
+    with pytest.raises(http.RepeatedIds, match="duplicate id") as raised:
+        _paginate(workers=4)
+
+    first = sorted({n for ids in pages.values() for n in ids})
+    assert [item["id"] for item in raised.value.items] == first
+    # Each ID keeps its first listing.
+    assert raised.value.items[0]["seen"] == 0
+    assert calls[0] == 3  # parallel, then one page at a time twice
+
+
+def test_paginate_rejects_a_repeat_on_a_short_snapshot_without_partial_items(
+    monkeypatch,
+):
+    # The pages don't add up to the total, so this isn't a repeat-only snapshot.
+    _get_pages(monkeypatch, lambda offset, nth: {
+        "total": 5, "items": [{"id": 1}, {"id": 1}] if offset == 0 else [],
+    })
+
+    with pytest.raises(http.IncompleteBoardResponse) as raised:
+        _paginate()
+
+    assert not isinstance(raised.value, http.RepeatedIds)
+
+
 def test_paginate_recovers_when_retry_has_unique_ids(monkeypatch):
     def page(offset, nth):
         ids = [1, 2] if offset == 0 else ([2, 3] if nth == 1 else [3, 4])

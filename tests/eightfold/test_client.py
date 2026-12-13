@@ -5,6 +5,7 @@ import datetime
 import pytest
 
 from jobscraper.job_boards.common import http
+from jobscraper.job_boards.common.jobs import PartialSnapshot
 from jobscraper.job_boards.eightfold import client
 from tests.fakes import FakeResponse
 
@@ -249,3 +250,20 @@ def test_location_preserves_country_for_unmapped_or_ambiguous_cities(office, reg
     location = client._location({"locations": [office]})
     assert classify_region(location) == region
     assert is_excluded(location) == excluded
+
+
+def test_fetch_eightfold_jobs_keeps_a_snapshot_that_repeats_a_posting(monkeypatch):
+    # 2026-12-13: Millennium listed one posting twice on every refetch.
+    def fake_get(url, params=None, timeout=None):
+        ids = {0: [1, 2], 2: [2, 3]}[params["start"]]
+        positions = [{"id": n, "name": f"Engineer {n}", "locations": []} for n in ids]
+        return FakeResponse(_page(positions, count=4))
+
+    monkeypatch.setattr(http._session, "get", fake_get)
+    monkeypatch.setattr(client, "_PAGE_SIZE", 2)
+
+    with pytest.raises(PartialSnapshot, match="duplicate id: 2") as raised:
+        client.fetch_eightfold_jobs("mlp", "Millennium", "Prop Trading/Hedge Fund")
+
+    assert [job.job_id for job in raised.value.jobs] == ["1", "2", "3"]
+    assert {job.board for job in raised.value.jobs} == {"Millennium"}

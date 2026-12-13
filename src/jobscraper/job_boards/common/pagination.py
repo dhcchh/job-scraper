@@ -35,10 +35,12 @@ class _PageFormat:
             )
         return total
 
-    def items(self, payload: object, cursor: int) -> list[dict]:
+    def items(
+        self, payload: object, cursor: int, *, allow_repeats: bool = False
+    ) -> list[dict]:
         return require_job_list(
             payload, "pagination", str(cursor), key=self.items_key,
-            id_key=self.id_key,
+            id_key=self.id_key, allow_repeats=allow_repeats,
         )
 
     def validate_ids(self, items: list[dict]) -> None:
@@ -117,7 +119,12 @@ def paginate_with_retries(
 def _paginate_sequentially(
     fetch_page: Callable[[int], dict], pages: _PageFormat
 ) -> list[dict]:
-    """Fetch pages sequentially until the endpoint is exhausted."""
+    """Fetch pages sequentially until the endpoint is exhausted.
+
+    A repeated ID is checked only once every page is in, so a snapshot
+    whose pages add up to the total but repeat a posting raises
+    `RepeatedIds` with the rest of its postings.
+    """
     items: list[dict] = []
     cursor = 0
     total: int | None = None
@@ -128,7 +135,7 @@ def _paginate_sequentially(
             total = page_total
         elif page_total not in (0, total):
             raise IncompleteBoardResponse("pagination total changed during fetch")
-        page = pages.items(payload, cursor)
+        page = pages.items(payload, cursor, allow_repeats=True)
         if not page:
             if cursor < total:
                 raise IncompleteBoardResponse(

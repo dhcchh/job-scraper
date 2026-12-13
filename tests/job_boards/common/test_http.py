@@ -16,6 +16,30 @@ def test_require_job_list_accepts_a_confirmed_empty_board():
     assert http.require_job_list({"jobs": []}, "greenhouse", "acme", key="jobs") == []
 
 
+def test_require_job_list_rejects_a_repeated_id_with_each_first_listing():
+    jobs = [{"id": 1, "n": "a"}, {"id": "1", "n": "b"}, {"id": 2}, {"id": 2}]
+
+    with pytest.raises(http.RepeatedIds, match=r"duplicate id: 1 and 1 more") as raised:
+        http.require_job_list({"jobs": jobs}, "greenhouse", "acme", key="jobs")
+
+    assert raised.value.items == [{"id": 1, "n": "a"}, {"id": 2}]
+
+
+def test_require_job_list_can_leave_repeats_to_the_caller():
+    jobs = [{"id": 1}, {"id": 1}]
+
+    assert http.require_job_list(jobs, "eightfold", "mlp", allow_repeats=True) == jobs
+
+
+def test_require_job_list_rejects_a_missing_id_even_when_repeats_are_allowed():
+    with pytest.raises(http.IncompleteBoardResponse, match="missing or invalid id") as raised:
+        http.require_job_list(
+            [{"id": 1}, {"id": 1}, {"title": "x"}], "eightfold", "mlp", allow_repeats=True
+        )
+
+    assert not isinstance(raised.value, http.RepeatedIds)
+
+
 def test_get_with_retries_returns_response_on_first_success(monkeypatch):
     captured = {}
 

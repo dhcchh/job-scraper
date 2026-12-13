@@ -10,6 +10,7 @@ from jobscraper import config
 from jobscraper.job_boards.amazon.client import fetch_amazon_jobs
 from jobscraper.job_boards.apple.client import fetch_apple_jobs
 from jobscraper.job_boards.ashby.client import fetch_ashby_jobs
+from jobscraper.job_boards.common.jobs import PartialSnapshot
 from jobscraper.job_boards.eightfold.client import fetch_eightfold_jobs
 from jobscraper.job_boards.greenhouse.client import fetch_greenhouse_jobs
 from jobscraper.job_boards.lever.client import fetch_lever_jobs
@@ -52,12 +53,20 @@ def selected_board_sources() -> list[tuple[str, list[dict], Fetcher]]:
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class BoardFetch:
-    """One board's jobs, or the exception that failed it."""
+    """One board's jobs, or the exception that failed it.
+
+    A `PartialSnapshot` error comes with the jobs it could keep. Only the
+    daily scrape uses them, and only to append.
+    """
 
     source: str
     board: dict
     jobs: list[Job]
     error: Exception | None = None
+
+    @property
+    def partial(self) -> bool:
+        return isinstance(self.error, PartialSnapshot)
 
 
 def fetch_boards(
@@ -91,6 +100,8 @@ def fetch_boards(
     for index, retried in zip(failed, _fetch_all([tasks[index] for index in failed])):
         if retried.error is None:
             logger.info("%s[%s]: succeeded on retry", retried.source, retried.board["firm"])
+        elif results[index].partial and not retried.partial:
+            continue  # the earlier partial snapshot still has postings to append
         results[index] = retried
     return results
 
@@ -113,6 +124,8 @@ def _fetch_all(tasks: list[tuple[str, dict, Fetcher]]) -> list[BoardFetch]:
 def _fetch_one(source: str, board: dict, fetch: Fetcher) -> BoardFetch:
     try:
         jobs = fetch(board["token"], board["firm"], board["company_type"])
+    except PartialSnapshot as exc:
+        return BoardFetch(source, board, exc.jobs, exc)
     except Exception as exc:
         return BoardFetch(source, board, [], exc)
     return BoardFetch(source, board, jobs)

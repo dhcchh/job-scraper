@@ -11,9 +11,9 @@ The scraper reads open postings from company career boards, keeps the roles it c
    - Apple's pages can't overlap, and it reorders tied rows on every request. It fetches 4 pages at a time, refetches the pages around a repeated row, then rechecks the first page. A posting added or closed mid-fetch makes it fetch the whole board once more, then fail, rather than shift another out of the snapshot.
    - TikTok returns a city's whole listing in one request, so nothing can shift mid-fetch.
 3. **Classify.** A title keyword picks one of five roles. A few fallbacks (generic senior titles, bare "research" or "analytics", Amazon's Software Development job family, Apple's software, machine-learning and student teams) cover titles without one, and the rest is noise. Drop it if every office is in an excluded country. The rest go to PAC or RoW. Role and region name one of ten tabs.
-4. **Plan.** Read every tab, check headers, find rows no longer listed, run the prune guard.
+4. **Plan.** Read every tab, check headers, find rows no longer listed, run the prune guard. Read the hidden Prune holds tab, and release a partial drop held long enough.
 5. **Write.** Append unseen postings. Re-read tabs that grew, since a saved sort can reorder rows. Delete closed rows. Held-back firms skip both.
-6. **Report.** Write the run summary, send Telegram, then fail the run if any board failed or any firm was held back.
+6. **Report.** Write the run summary, send Telegram, save the prune holds, then fail the run if any board failed or any firm was held back.
 
 ## Decisions, and why
 
@@ -24,6 +24,10 @@ The scraper reads open postings from company career boards, keeps the roles it c
 **A firm is refreshed whole or not at all.** Rows carry no token, so a row cannot be traced to its board. If one of a firm's boards fails, its rows would look closed. Nothing is pruned unless every board succeeded.
 
 **A bad response fails the board.** A short page, an empty list or a missing ID looks just like "everything closed". Each fetch checks page counts against the reported total and needs a unique ID on every posting.
+
+- One exception: Eightfold has listed a posting twice for hours at a time, the same ID on every refetch.
+- Such a snapshot is partial: another posting may be missing. Its postings are appended, but none of the firm's rows are pruned, and the run doesn't fail.
+- Only the daily run uses it. Board Health, live validation, Backfill and Full Refresh treat the board as failed.
 
 **Unsure means keep the row.** A stale row is clutter. A wrongly deleted one returns as a new, announced posting.
 
@@ -40,8 +44,9 @@ The scraper reads open postings from company career boards, keeps the roles it c
 | Timeout, connection error, 5xx or 429 from a board | Up to 3 attempts, waiting 2 s then 4 s. A 429's `Retry-After` seconds replace the wait (max 60 s). Requests time out at 30 s. Other 4xx fail at once. |
 | A board still fails | Failed boards are refetched once, 60 s later (Daily Scrape only). If it fails again, the firm's rows stay and the run ends red after everything else finishes. Backfill and Full Refresh keep those rows' stored data. |
 | Malformed data, missing or duplicate IDs | The board fails. A paged feed short of its total is retried whole once; parallel page fetches fall back to one at a time. |
+| An Eightfold feed lists a posting twice, every time | Retried like a failure. If it still repeats, the postings are appended and none of the firm's rows are pruned. The run doesn't fail; the summary lists it under Partial snapshots. The weekly Board Health Check fails on it, so a board that keeps doing it shows up there. |
 | A firm has several boards, one fails | Nothing of that firm is pruned. Boards that worked still append. |
-| Empty feed or mass drop | The prune guard holds the firm: no appends, no prunes, red run. It trips if the feed returned 0 postings (before role filtering) while rows are tracked, or if at least 5 rows and more than half of the firm's tracked rows (all tabs) would go. Exactly half passes. To proceed, rerun Daily Scrape with `force_prune_firms` (comma-separated), or set `FORCE_PRUNE_FIRMS` locally. A board stuck at 0 may have changed provider, which changes every ID: probe other providers, then run Full Refresh before scraping. |
+| Empty feed or mass drop | The prune guard holds the firm: no appends, no prunes, red run. It trips if the feed returned 0 postings (before role filtering) while rows are tracked, or if at least 5 rows and more than half of the firm's tracked rows (all tabs) would go. Exactly half passes. A partial drop is released automatically on the third different day it is held, if every row missing on the first day is still missing (more may close meanwhile). The hidden Prune holds tab remembers each hold. An empty feed, or one that would lose every tracked row, stays held. To release it, rerun Daily Scrape with `force_prune_firms` (comma-separated), or set `FORCE_PRUNE_FIRMS` locally. A board stuck at 0 may have changed provider, which changes every ID: probe other providers, then run Full Refresh before scraping. |
 | Same posting seen again, even with an edited title | Skipped. The row keeps its first-written title and dates until a refresh, unless the new title changes its tab (see below). |
 | A posting closes, then reopens | Deleted on the next successful run, then appended as new with a fresh `scraped_date` and announced again. One fetch that misses it does the same. |
 | A title or rule change moves a posting | The old tab's row looks closed and the new tab's key unseen: deleted there, appended as new here, and Telegram can announce it. A posting that becomes noise or fully excluded is deleted and counts toward the guard. Run Full Refresh first: it moves rows, keeps dates, and silently adds newly matching open postings. |
@@ -66,5 +71,6 @@ Cheapest safe fix: before pushing the TOML change (a push triggers a scrape), re
 
 - `enrichment/classify_roles.py`, `classify_region.py`, `normalize_location.py`: role keywords, country sets, location cleanup.
 - `sheets/writer.py`: prune guard thresholds, Sheets retry waits, header check.
+- `sheets/prune_holds.py`: how long a partial drop is held before its automatic release.
 - `job_boards/common/http.py`, `common/pagination.py` and `fetchers.py`: board retries, pagination checks, worker counts.
 - `models.py` and `main.py`: `FIELDS`, the description allowlist, the daily run's order.

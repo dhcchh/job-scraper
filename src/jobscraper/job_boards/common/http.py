@@ -37,33 +37,66 @@ class IncompleteBoardResponse(ValueError):
     """A successful HTTP response did not contain a complete jobs snapshot."""
 
 
+class RepeatedIds(IncompleteBoardResponse):
+    """Every posting had an ID, but some IDs were listed more than once.
+
+    `items` keeps the first listing of each ID, in order. A repeat can
+    mean another posting was skipped, so these items are safe to append
+    but not to prune against.
+    """
+
+    def __init__(self, message: str, items: list[dict]):
+        super().__init__(message)
+        self.items = items
+
+
 def require_job_list(
     payload: object, source: str, identifier: str, *,
     key: str | None = None,
     id_key: str = "id",
+    allow_repeats: bool = False,
 ) -> list[dict]:
-    """Reject a changed or malformed API response instead of treating it as empty."""
+    """Reject a changed or malformed API response instead of treating it as empty.
+
+    `allow_repeats` returns a list that repeats an ID as it is, for a
+    caller that checks the IDs of the whole snapshot itself.
+    """
     if key is not None:
         if not isinstance(payload, dict) or key not in payload:
             raise IncompleteBoardResponse(f"{source}[{identifier}]: missing {key!r}")
         payload = payload[key]
     if not isinstance(payload, list) or any(not isinstance(item, dict) for item in payload):
         raise IncompleteBoardResponse(f"{source}[{identifier}]: invalid jobs list")
-    validate_ids(payload, id_key)
+    try:
+        validate_ids(payload, id_key)
+    except RepeatedIds:
+        if not allow_repeats:
+            raise
     return payload
 
 
 def validate_ids(items: list[dict], id_key: str) -> None:
-    """Missing or repeated identities make a snapshot unsafe for pruning."""
-    seen = set()
+    """Missing or repeated identities make a snapshot unsafe for pruning.
+
+    A missing ID raises `IncompleteBoardResponse`; a repeated one raises
+    `RepeatedIds`, carrying each ID's first listing.
+    """
+    first_listing: dict[str, dict] = {}
+    repeated: list[str] = []
     for item in items:
         try:
             job_id = normalize_job_id(item.get(id_key))
         except ValueError as exc:
             raise IncompleteBoardResponse(f"missing or invalid {id_key}: {exc}") from exc
-        if job_id in seen:
-            raise IncompleteBoardResponse(f"duplicate {id_key}: {job_id}")
-        seen.add(job_id)
+        if job_id in first_listing:
+            repeated.append(job_id)
+        else:
+            first_listing[job_id] = item
+    if repeated:
+        more = f" and {len(repeated) - 1} more" if len(repeated) > 1 else ""
+        raise RepeatedIds(
+            f"duplicate {id_key}: {repeated[0]}{more}", list(first_listing.values())
+        )
 
 
 def get_with_retries(

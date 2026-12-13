@@ -262,6 +262,10 @@ class PrunePlan:
     closed_rows: dict[str, list[int]]  # board -> 1-based data row indexes
     tracked_counts: Counter[str]  # board -> rows in the tab, closed or not
     keys: frozenset[tuple[str, str]]  # (board, job_id) of every row in the tab
+    # board -> job_ids of its closed rows, which a prune hold remembers.
+    closed_job_ids: Mapping[str, frozenset[str]] = dataclasses.field(
+        default_factory=dict
+    )
 
 
 def plan_prune(
@@ -271,6 +275,7 @@ def plan_prune(
 ) -> PrunePlan:
     """Find rows confirmed absent from successfully fetched boards."""
     closed_rows: dict[str, list[int]] = {}
+    closed_job_ids: dict[str, set[str]] = {}
     tracked_counts: Counter[str] = Counter()
     keys: set[tuple[str, str]] = set()
     all_values = worksheet.get_all_values()
@@ -284,12 +289,19 @@ def plan_prune(
         key = _row_key(row)
         if key is None:
             continue  # can't confirm closure -- leave it alone
-        board, _job_id = key
+        board, job_id = key
         keys.add(key)
         tracked_counts[board] += 1
         if board in fetched_boards and key not in current_keys:
             closed_rows.setdefault(board, []).append(row_index)
-    return PrunePlan(worksheet, closed_rows, tracked_counts, frozenset(keys))
+            closed_job_ids.setdefault(board, set()).add(job_id)
+    return PrunePlan(
+        worksheet,
+        closed_rows,
+        tracked_counts,
+        frozenset(keys),
+        {board: frozenset(ids) for board, ids in closed_job_ids.items()},
+    )
 
 
 def held_back_prunes(

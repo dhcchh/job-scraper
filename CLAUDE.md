@@ -60,6 +60,8 @@ live writes.
 - `cli.py`: logging setup and the Actions step summary for entry points.
 - `main.py`: fetch, classify, guard, append, prune, summarize and notify.
 - `sheets/writer.py`: sheet access, schema checks, filters and prune planning.
+- `sheets/prune_holds.py`: prune holds remembered across runs, and their
+  automatic release.
 - `sheets/backfill.py`: shared row recomputation and in-place refresh.
 - `sheets/full_refresh.py`: atomic data replacement and rerouting across tabs.
 - `sheets/supported_companies.py`: additive firm reference and announcements.
@@ -71,11 +73,15 @@ live writes.
 
 - `FIELDS`, `Job.to_row()` and sheet headers must agree. Daily operations
   reject missing or mismatched headers. Backfill migrates existing empty
-  tabs too. Job tabs must already exist; the company-reference tab can be
-  created automatically.
+  tabs too. Job tabs must already exist; the company-reference tab and the
+  hidden Prune holds tab are created automatically.
 - Posting identity is `(firm, job_id)`. Validate external IDs before using
   them. Missing or duplicate IDs invalidate a board snapshot; silently
   skipping them would allow false closures.
+  Eightfold is the one exception. Its pages can add up to the total but
+  list one posting twice. That snapshot is partial: the daily scrape
+  appends its distinct postings but prunes none of the firm's rows, and
+  doesn't fail. Every other command treats the board as failed.
   A multi-token firm is eligible for pruning only when every token succeeds.
   Apple reorders tied rows across its pages, so a row repeated on two pages
   is repaired by refetching them, not rejected. The distinct rows must still
@@ -84,6 +90,12 @@ live writes.
 - Plan the prune guard across all job tabs before any job append. Hold both
   appends and prunes for flagged firms so repeated runs keep the same
   baseline. `FORCE_PRUNE_FIRMS` overrides a hold for confirmed closures.
+  - A partial drop is released automatically on the third different day it
+    is held, if every row missing at the start is still missing.
+  - The hidden Prune holds tab remembers holds between runs. A run that
+    can't prune a firm leaves its hold unchanged.
+  - An empty feed, or one that would lose every tracked row, is never
+    released automatically: it may be a pause or a provider migration.
 - Full Refresh builds and validates every row before one Sheets batch commits
   the data and grid sizes. Keep those writes atomic across tabs. Formatting
   follows separately. Do not add per-tab destructive writes to the commit loop.

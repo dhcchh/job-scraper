@@ -51,7 +51,8 @@ Older roles are in the job tracker, unlocked with points.
 - **PAC / RoW:** Asia-Pacific, and the rest of the world.
 - **Noise:** a posting whose title matches no role. It is dropped.
 - **Prune:** deleting rows whose posting is no longer listed. Closed postings are deleted, not marked.
-- **Prune guard:** holds back a firm whose feed is empty or has dropped sharply. See [blog.md](blog.md).
+- **Prune guard:** holds back a firm whose feed is empty or has dropped sharply. A partial drop that stays the same for three days is released automatically. See [blog.md](blog.md).
+- **Prune holds:** a hidden tab that remembers held firms between runs. It is created automatically.
 - **Backfill:** refreshes existing rows in place and never moves them.
 - **Full Refresh:** refreshes every row, then moves rows between tabs by the current rules.
 - **Supported companies:** a reference tab listing every firm. It is created automatically.
@@ -93,6 +94,8 @@ cp .env.example .env
    - Backfill or Full Refresh can write it to an empty tab.
 
 The **Supported companies** tab only adds or recategorizes firms and never drops one. An empty tab is filled without announcements.
+
+The hidden **Prune holds** tab is created the first time a firm is held back. Leave it alone: deleting it only restarts the count toward each automatic release.
 
 Keep credentials in `.env` or Actions secrets. Board tokens are public config in `company_toml/`.
 
