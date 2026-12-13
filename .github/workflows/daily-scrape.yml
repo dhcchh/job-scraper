@@ -7,8 +7,11 @@ on:
     paths:
       - "company_toml/*_boards.toml"
   schedule:
-    # 02:00 Singapore time the next day; GitHub schedules can be delayed.
-    - cron: "0 18 * * *"
+    # A fallback: a cron job outside GitHub starts the daily run at 18:00 UTC
+    # (02:00 Singapore time), because GitHub starts scheduled runs hours late.
+    # This one is 23 minutes later, so the gate job sees that run, and avoids
+    # the top of the hour, GitHub's busiest time.
+    - cron: "23 18 * * *"
   workflow_dispatch:
     inputs:
       force_prune_firms:
@@ -25,7 +28,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A scheduled run skips itself if a manual or outside-started run began in
+  # the last 20 hours: that run already did today's scrape. Push runs don't
+  # count, because they scrape only the firms whose boards changed.
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Skip a scheduled run after an on-time one
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          run=true
+          if [ "$EVENT" = schedule ]; then
+            since=$(date -u -d '20 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+            if count=$(gh api --method GET \
+                "repos/$GITHUB_REPOSITORY/actions/workflows/daily-scrape.yml/runs" \
+                -f event=workflow_dispatch -f "created=>=$since" --jq .total_count); then
+              if [ "$count" -gt 0 ]; then
+                echo "A manual or outside-started run began after $since; skipping."
+                run=false
+              fi
+            else
+              # Better a second run than none.
+              echo "::warning::Couldn't list recent runs; scraping anyway."
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   scrape:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

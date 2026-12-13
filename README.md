@@ -235,7 +235,7 @@ Removing a board leaves its rows and Supported companies entry behind, because n
 | Tests | Push to main, PRs | Validate config, run `pytest` |
 | Validate Changed Boards (PR) | PR touching board TOML | Fetch changed entries |
 | Board Health Check | Sundays 12:00 UTC, manual | Fetch every board |
-| Daily Scrape (Append) | Board TOML push to main, 18:00 UTC daily, manual | Scrape, notify, audit |
+| Daily Scrape (Append) | Board TOML push to main, 18:00 UTC daily from an outside cron job, manual | Scrape, notify, audit |
 | Backfill (Refresh Existing Rows) | Manual | Refresh in place, audit |
 | Full Refresh (Rebuild) | Manual | Refresh and reroute, audit |
 | Sync Supported Companies | Manual | Sync firms, announce additions |
@@ -244,6 +244,8 @@ Removing a board leaves its rows and Supported companies entry behind, because n
 Daily Scrape:
 
 - 18:00 UTC is 02:00 Singapore time the next day.
+- A cron job outside GitHub starts it then, because GitHub starts scheduled runs hours late. See [Starting the daily run on time](#starting-the-daily-run-on-time).
+- GitHub's own schedule, at 18:23 UTC, is the fallback. It skips itself if a manual or outside-started run began in the last 20 hours.
 - On a TOML push it fetches only added or modified firms. A removal-only push scrapes nothing.
 - A manual run takes `force_prune_firms`.
 
@@ -258,6 +260,26 @@ The audit:
 - Fails on broken keys or headers.
 - Treats blank metadata and cross-tab duplicates as advisory.
 - Repairs nothing.
+
+### Starting the daily run on time
+
+GitHub has started the scheduled run 2 to 23 hours late. A cron job on any always-on machine starts it on time instead:
+
+1. Create a fine-grained personal access token for this repository only, with the repository permission **Actions: Read and write**.
+2. On the machine, save it as a header file only you can read:
+
+   ```bash
+   mkdir -p ~/.config/job-scraper
+   read -rsp 'Token: ' token && (umask 077; printf 'Authorization: Bearer %s\n' "$token" > ~/.config/job-scraper/auth-header); unset token
+   ```
+
+3. Check that `date` prints UTC, then add this line with `crontab -e`, replacing `OWNER/REPO`:
+
+   ```
+   0 18 * * * curl -fsS -X POST -H @$HOME/.config/job-scraper/auth-header -H "Accept: application/vnd.github+json" -d '{"ref":"main"}' https://api.github.com/repos/OWNER/REPO/actions/workflows/daily-scrape.yml/dispatches >> $HOME/job-scraper-start.log 2>&1 || echo "$(date -u) start failed" >> $HOME/job-scraper-start.log
+   ```
+
+If the token expires or the machine is down, the fallback schedule runs instead, hours late. In the Actions list, a run started by the cron job shows `workflow_dispatch`, and a fallback run shows `schedule`.
 
 ## Backlog
 
