@@ -255,3 +255,53 @@ def test_fetch_tiktok_jobs_keeps_the_description_for_an_allowlisted_firm(monkeyp
         "About the team\nTikTok Shop is a content e-Commerce business.\n\n"
         "Minimum Qualifications:\n- Bachelor's degree in Computer Science."
     )
+
+
+def test_fetch_tiktok_jobs_keeps_the_oldest_posting_of_a_reposted_title(monkeypatch, caplog):
+    # One job under three IDs, as the site lists it; the smallest ID is oldest.
+    _serve(monkeypatch, [
+        _row("7554295120007956754", "Software Engineer (Payment Network) - Global Payment - Singapore"),
+        _row("7699050394758613253", "Software Engineer (Payment Network) - Global Payment - Singapore Open - Global Payment"),
+        _row("7057396303882799391", "Software Engineer (Payment Network) - Global Payment - Singapore OPEN"),
+        _row("7068509004331370789", "Data Engineer"),
+    ])
+
+    with caplog.at_level("INFO"):
+        jobs = _fetch()
+
+    assert [job.job_id for job in jobs] == ["7057396303882799391", "7068509004331370789"]
+    assert "dropped 2 repost(s) of a title already listed" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("Backend Engineer - Search Architecture (ByteDance Singapore)",
+         "Backend Engineer, Search Architecture (ByteDance Singapore)"),
+        ("Product Management - Project Intern (Global Payment) - 2027 Start",
+         "Product Management Project Intern(Global Payment) - 2027 Start"),
+        ("Machine Learning Engineer - AI Search (ByteDance Singapore)",
+         "Machine Learning Engineer, AI Search"),
+    ],
+)
+def test_title_key_matches_one_job_written_two_ways(first, second):
+    assert client.title_key(_row("1", first)) == client.title_key(_row("2", second))
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("Backend Engineer", "Senior Backend Engineer"),
+        ("Machine Learning Engineer Intern - 2027 Start", "Machine Learning Engineer Graduate - 2027 Start"),
+        # "Open" is ignored only right after the city.
+        ("Software Architect - Open Platform", "Software Architect - Platform"),
+    ],
+)
+def test_title_key_keeps_different_jobs_apart(first, second):
+    assert client.title_key(_row("1", first)) != client.title_key(_row("2", second))
+
+
+def test_fetch_tiktok_jobs_keeps_every_posting_without_a_title(monkeypatch):
+    _serve(monkeypatch, [_row("1", ""), _row("2", None)])
+
+    assert [job.job_id for job in _fetch()] == ["1", "2"]

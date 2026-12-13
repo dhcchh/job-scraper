@@ -84,6 +84,9 @@ live writes.
   firm's rows, and doesn't fail. Every other command treats the board as
   failed.
   A multi-token firm is eligible for pruning only when every token succeeds.
+  TikTok and ByteDance post one job under several IDs. Their clients keep
+  the oldest posting of each title (`tiktok.client.title_key`), and
+  ByteDance drops a job TikTok lists under the same ID or title.
   Apple reorders tied rows across its pages, so a row repeated on two pages
   is repaired by refetching them, not rejected. The distinct rows must still
   reach the total, and the first page is rechecked for postings added
@@ -122,8 +125,7 @@ live writes.
   - TikTok names one city per posting. Its country is the top of the
     city's parent chain.
   - ByteDance shares TikTok's search and posting fields, but its city has
-    no parent chain, so it names the city alone. A posting TikTok's site
-    also lists stays TikTok's.
+    no parent chain, so it names the city alone.
   - Eightfold PCSX reads `locations`, not `standardizedLocations`, whose
     "Tokyo, Tokyo, JP" and bare "SG" don't resolve to a country.
 - Region decisions live in `classify_region.py`; keep its country sets

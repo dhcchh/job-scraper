@@ -16,13 +16,19 @@ Each posting names one city. The listing has no date of its own, so the
 first-published date is the creation time the posting ID encodes. Its salary
 fields were empty on every Singapore posting checked.
 
+The site posts one job under several IDs and requisition codes, with
+near-identical titles and descriptions: 32 repeats among 323 tracked
+Singapore postings (2026-12-13). Only the oldest posting of each title is
+kept (`collapse_reposts`).
+
 ByteDance's careers site runs on the same system, with the same search and
-posting fields, so its client reuses `search_city_postings` and
-`posting_fields`.
+posting fields and the same reposting, so its client reuses
+`search_city_postings`, `collapse_reposts` and `posting_fields`.
 """
 
 import datetime
 import logging
+import re
 
 from jobscraper.enrichment.normalize_location import normalize_office
 from jobscraper.job_boards.common.http import (
@@ -61,13 +67,13 @@ def fetch_tiktok_jobs(
     scraped_date: datetime.date | None = None,
 ) -> list[Job]:
     """Fetch and normalize every open TikTok posting in the token's cities."""
-    return jobs_from(
-        "tiktok", token, fetch_tiktok_postings(token), _to_job, firm, company_type, scraped_date
-    )
+    raw_jobs = collapse_reposts("tiktok", token, fetch_tiktok_postings(token))
+    return jobs_from("tiktok", token, raw_jobs, _to_job, firm, company_type, scraped_date)
 
 
 def fetch_tiktok_postings(token: str) -> list[dict]:
-    """Return lifeattiktok.com's raw postings in the token's cities."""
+    """Return lifeattiktok.com's raw postings in the token's cities, reposts
+    included."""
     return search_city_postings("tiktok", token, _SEARCH_URL, headers=_HEADERS)
 
 
@@ -108,6 +114,52 @@ def search_city_postings(
             len(raw_jobs) - len(in_scope),
         )
     return in_scope
+
+
+def collapse_reposts(source: str, token: str, raw_jobs: list[dict]) -> list[dict]:
+    """Keep the oldest posting of each title, in listing order.
+
+    A posting ID grows with its creation time, so the oldest has the
+    smallest ID, and it stays the one kept for as long as it is open. A
+    posting without a title is always kept.
+    """
+    oldest: dict[frozenset[str], dict] = {}
+    for raw in sorted(raw_jobs, key=_id_order):
+        oldest.setdefault(title_key(raw), raw)
+    kept = [raw for raw in raw_jobs if not title_key(raw) or oldest[title_key(raw)] is raw]
+    if len(kept) < len(raw_jobs):
+        logger.info(
+            "%s[%s]: dropped %d repost(s) of a title already listed",
+            source,
+            token,
+            len(raw_jobs) - len(kept),
+        )
+    return kept
+
+
+def title_key(raw: dict) -> frozenset[str]:
+    """A posting's title as a set of words, to recognise one job posted twice.
+
+    Case, punctuation, word order and repeated phrases don't count, and
+    neither do the posting's city, "Open" right after it, or "ByteDance":
+    "Data Analyst - Global Payment - Singapore Open - Global Payment" and
+    "Data Analyst - Global Payment - Singapore" are one job.
+    """
+    city = _words(_name(raw.get("city_info")))
+    title = (raw.get("title") or "").casefold()
+    if city:
+        title = re.sub(r"\b" + r"\s+".join(map(re.escape, city)) + r"\s+open\b", " ", title)
+    return frozenset(set(_words(title)) - set(city) - {"bytedance"})
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9+#]+", text.casefold())
+
+
+def _id_order(raw: dict) -> tuple[int, str]:
+    """Order numeric ID strings by value: a shorter one is smaller."""
+    post_id = str(raw["id"])
+    return len(post_id), post_id
 
 
 def _describe(payload: object) -> str:

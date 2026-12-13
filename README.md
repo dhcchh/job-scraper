@@ -202,9 +202,11 @@ company_type = "Fintech"
 - **TikTok:** the token lists lifeattiktok.com city codes, separated by commas. `"CT_163"` is Singapore.
   - Only postings in the listed cities are kept.
   - One request returns a city's whole listing. A response shorter than its own count fails the board.
+  - The site posts one job under several IDs. Only the oldest posting of each title is kept. Case, punctuation, word order, the city and an "Open" after it don't count.
 - **ByteDance:** the token lists city codes, as TikTok's does. `"CT_163"` is Singapore.
-  - A posting TikTok's site also lists is left to the TikTok board, so it isn't in the sheet twice.
+  - A job TikTok's site also lists, under the same ID or the same title, is left to the TikTok board, so it isn't in the sheet twice.
   - The board also fetches TikTok's listing for its cities, and fails if it can't.
+  - Reposts of one title are collapsed as on TikTok.
 - **Eightfold PCSX:** for an Eightfold tenant whose `/api/apply/v2/jobs` answers 403 "Not authorized for PCSX".
   - The token is the tenant's eightfold.ai subdomain, its careers domain and one location, separated by slashes: `"paypal/paypal.com/Singapore"`.
   - Take the domain from the `domain=` parameter the careers page sends.

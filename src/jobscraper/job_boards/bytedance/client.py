@@ -18,10 +18,15 @@ Each posting's `publish_time`, in epoch milliseconds, is its first-published
 date. Its city entry has no parent chain, so the location names the city
 alone.
 
-TikTok's site lists a few of the same postings under the same IDs (6 of 428
-in Singapore, 2026-12-13). They stay TikTok's: this board fetches TikTok's
-listing for its cities and drops them, so no posting is in the sheet twice.
-If that listing can't be fetched, the board fails rather than guess.
+TikTok's site lists some of the same jobs: 6 of 428 Singapore postings
+under the same IDs, and 21 more tracked ones under other IDs but the same
+title and near-identical text (2026-12-13). They stay TikTok's: this board
+fetches TikTok's listing for its cities and drops a posting that shares an
+ID or a title (`tiktok.client.title_key`) with one there, so no job is in
+the sheet twice. If that listing can't be fetched, the board fails rather
+than guess. Like TikTok's, the site posts one job under several IDs, and
+only the oldest posting of each title is kept (36 repeats among 227 tracked
+Singapore postings).
 """
 
 import datetime
@@ -30,10 +35,12 @@ import logging
 from jobscraper.job_boards.common.http import IncompleteBoardResponse, post_with_retries
 from jobscraper.job_boards.common.jobs import build_job, jobs_from
 from jobscraper.job_boards.tiktok.client import (
+    collapse_reposts,
     fetch_tiktok_postings,
     id_created_date,
     posting_fields,
     search_city_postings,
+    title_key,
 )
 from jobscraper.models import Job, normalize_date, normalize_job_id
 
@@ -56,14 +63,22 @@ def fetch_bytedance_jobs(
     """Fetch and normalize every open ByteDance posting in the token's cities."""
     headers = {"website-path": _WEBSITE_PATH, **_csrf_headers(token)}
     raw_jobs = search_city_postings("bytedance", token, _SEARCH_URL, headers=headers)
-    on_tiktok = {normalize_job_id(raw["id"]) for raw in fetch_tiktok_postings(token)}
-    kept = [raw for raw in raw_jobs if normalize_job_id(raw["id"]) not in on_tiktok]
+    tiktok = fetch_tiktok_postings(token)
+    tiktok_ids = {normalize_job_id(raw["id"]) for raw in tiktok}
+    tiktok_titles = {title_key(raw) for raw in tiktok} - {frozenset()}
+    kept = [
+        raw
+        for raw in raw_jobs
+        if normalize_job_id(raw["id"]) not in tiktok_ids
+        and title_key(raw) not in tiktok_titles
+    ]
     if len(kept) < len(raw_jobs):
         logger.info(
             "bytedance[%s]: dropped %d posting(s) TikTok's site also lists",
             token,
             len(raw_jobs) - len(kept),
         )
+    kept = collapse_reposts("bytedance", token, kept)
     return jobs_from("bytedance", token, kept, _to_job, firm, company_type, scraped_date)
 
 

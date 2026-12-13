@@ -21,6 +21,9 @@ The scraper reads open postings from company career boards, keeps the roles it c
 
 **A posting is (firm, job ID).** The firm name sits in the `board` column. IDs are only unique within a provider, and titles and locations change, so the ID is the one field trusted to stay put. Renaming a firm changes every key (see Known gap).
 
+- TikTok and ByteDance post one job under several IDs, with near-identical titles and text. They keep only the oldest posting of each title, so the sheet shows the job once.
+- When the kept posting closes, the next oldest is appended as new.
+
 **Closed postings are deleted, not marked closed.** The tabs show only what is open now. The cost is history: a returning posting looks new.
 
 **A firm is refreshed whole or not at all.** Rows carry no token, so a row cannot be traced to its board. If one of a firm's boards fails, its rows would look closed. Nothing is pruned unless every board succeeded.

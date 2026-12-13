@@ -147,6 +147,28 @@ def test_fetch_bytedance_jobs_leaves_postings_tiktok_lists_to_tiktok(monkeypatch
     assert "dropped 1 posting(s) TikTok's site also lists" in caplog.text
 
 
+def test_fetch_bytedance_jobs_leaves_a_job_tiktok_lists_under_another_id(monkeypatch):
+    _serve(
+        monkeypatch,
+        [
+            _row("1", "Machine Learning Engineer - AI Search (ByteDance Singapore)"),
+            _row("2", "Data Engineer"),
+        ],
+        tiktok_rows=[_row("9", "Machine Learning Engineer, AI Search")],
+    )
+
+    assert [job.job_id for job in _fetch()] == ["2"]
+
+
+def test_fetch_bytedance_jobs_keeps_the_oldest_posting_of_a_reposted_title(monkeypatch):
+    _serve(monkeypatch, [
+        _row("7377999549892479282", "Site Reliability Engineer, ARK Large Model Platform (Singapore)"),
+        _row("7378000795824326963", "Site Reliability Engineer - ARK Large Model Platform (Singapore)"),
+    ])
+
+    assert [job.job_id for job in _fetch()] == ["7377999549892479282"]
+
+
 def test_fetch_bytedance_jobs_fails_when_tiktoks_listing_fails(monkeypatch):
     _serve(monkeypatch, [_row("1", "Backend Engineer")], tiktok_code=1001)
 
