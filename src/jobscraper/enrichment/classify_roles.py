@@ -54,6 +54,9 @@ CATEGORIES: list[tuple[str, tuple[str, ...]]] = [
             "product analyst",
             "marketing analyst",
             "growth analyst",
+            # Beats "full stack" in Affirm's "Analytics Lead, Full Stack",
+            # whose "full stack" means end-to-end analytics.
+            "analytics lead",
         ),
     ),
     (
@@ -226,7 +229,8 @@ _NOT_A_QUANT_TRADER_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Waymo's "Silicon Product Engineer" is a chip role.
+# Waymo's "Silicon Product Engineer" is a chip role, and so are "Hardware
+# Reliability Engineer" and "Engineering Manager, Hardware Validation".
 _HARDWARE_RE = re.compile(r"\b(?:silicon|hardware|manufacturing)\b", re.IGNORECASE)
 
 # "Developer" names the audience, not the job, on developer relations,
@@ -256,10 +260,19 @@ _NOT_SOFTWARE_ENGINEERING_RE = re.compile(
 
 # Business and legal systems engineers run enterprise applications
 # (finance, tax, legal tooling), not infrastructure: "Business Systems
-# Engineer", "Senior Systems Engineer, Legal Systems".
+# Engineer", "Senior Systems Engineer, Legal Systems". Hardware, validation,
+# robotics and vehicle systems engineers design physical products:
+# "Hardware Systems Engineer", "Staff Validation Systems Engineer, AI
+# Validation", "Systems Engineer, Robotaxi".
 _NOT_INFRASTRUCTURE_SYSTEMS_RE = re.compile(
-    r"\b(?:business|legal) systems\b", re.IGNORECASE
+    r"\b(?:business|legal) systems\b"
+    r"|\b(?:hardware|validation|robotics|robotaxi|vehicles?)\b",
+    re.IGNORECASE,
 )
+
+# Customer-facing application engineers: "Application Engineer - Technical
+# Customer Lead".
+_CUSTOMER_FACING_RE = re.compile(r"\bcustomers?\b", re.IGNORECASE)
 
 def _keyword_vetoes(
     team_keywords: frozenset[str],
@@ -268,10 +281,14 @@ def _keyword_vetoes(
     return (
         (_NOT_AN_ENGINEERING_ROLE_RE, team_keywords),
         (_NOT_A_QUANT_TRADER_RE, _TRADER_KEYWORDS),
-        (_HARDWARE_RE, frozenset({"product engineer"})),
+        (
+            _HARDWARE_RE,
+            frozenset({"product engineer", "reliability engineer", "engineering manager"}),
+        ),
         (_NOT_A_SOFTWARE_DEVELOPER_RE, frozenset({"developer"})),
         (_NOT_SOFTWARE_ENGINEERING_RE, frozenset({"engineering manager"})),
         (_NOT_INFRASTRUCTURE_SYSTEMS_RE, frozenset({"systems engineer"})),
+        (_CUSTOMER_FACING_RE, frozenset({"application engineer"})),
     )
 
 

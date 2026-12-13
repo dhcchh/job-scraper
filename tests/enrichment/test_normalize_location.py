@@ -85,6 +85,28 @@ def test_normalize_location_strips_remote_annotation_without_a_dash():
     assert normalize_location("Remote Australia") == "Australia"
 
 
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        # Okta, Applied Intuition and OpenAI put "Remote" after the place
+        # (2026-12-13); these landed in RoW instead of PAC or excluded.
+        ("Singapore Remote", "Singapore"),
+        ("Australia Remote", "Australia"),
+        ("Japan Remote", "Japan"),
+        ("India Remote", "India"),
+        ("Bangalore - Remote", "Bangalore, India"),
+        ("Ireland Remote", "Ireland"),
+    ],
+)
+def test_normalize_location_strips_trailing_remote_after_a_known_place(raw, expected):
+    assert normalize_location(raw) == expected
+
+
+def test_normalize_location_keeps_trailing_remote_without_a_known_place():
+    # Mercury's label names no place, so it stays as written.
+    assert normalize_location("Any Office or Remote") == "Any Office or Remote"
+
+
 def test_normalize_location_does_not_strip_remote_before_a_parenthetical():
     # Perplexity's "Remote (United States)" must not become "(United
     # States)" -- the dashless-prefix rule must leave a paren alone. The

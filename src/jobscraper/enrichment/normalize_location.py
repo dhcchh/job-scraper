@@ -13,6 +13,8 @@ _REMOTE_COMMA_SUFFIX_RE = re.compile(r",\s*remote$", re.IGNORECASE)
 
 _REMOTE_PREFIX_NO_DASH_RE = re.compile(r"^remote\s+(?=[A-Za-z])", re.IGNORECASE)
 
+_REMOTE_PLAIN_SUFFIX_RE = re.compile(r"^(.+?)(?:\s+-\s*|\s+)remote$", re.IGNORECASE)
+
 _LOCATION_SUFFIX_RE = re.compile(r"\s+locations?$", re.IGNORECASE)
 
 _COUNTRY_CODE_SUFFIX_RE = re.compile(r"\s*\([A-Z]{2}\)$")
@@ -405,6 +407,17 @@ def _country_first_location(cleaned: str) -> str | None:
     return _place_in(country, rest[::-1]) or _alpha3_location(country, rest[-1])
 
 
+def _remote_suffix_location(cleaned: str) -> str | None:
+    """Normalize "<Place> Remote" or "<Place> - Remote", e.g. "Singapore
+    Remote", "Bangalore - Remote", but only when the place is known: "Any
+    Office or Remote" names none."""
+    match = _REMOTE_PLAIN_SUFFIX_RE.match(cleaned)
+    if not match:
+        return None
+    location = normalize_location(match.group(1))
+    return location if names_a_country(location) else None
+
+
 def _office_list_location(cleaned: str) -> str | None:
     """Split "London / Singapore", "Remote, Canada; Remote, US" or "U.S. or
     Canada" into pipe-joined offices, but only when every part names a known
@@ -447,6 +460,7 @@ def normalize_location(raw: str) -> str:
         or _leading_city_location(cleaned)
         or _country_first_location(cleaned)
         or _trailing_city_location(cleaned)
+        or _remote_suffix_location(cleaned)
         or cleaned
     )
 

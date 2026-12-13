@@ -218,6 +218,14 @@ def test_classify_job_keeps_new_keywords_off_non_engineering_titles(title):
         "Staff Business Systems Engineer – Tax Technology",
         "Systems Engineer II - R&D Business Systems",
         "Senior Systems Engineer, Legal Systems",
+        "Hardware Systems Engineer, Signal Integrity",
+        "Staff Validation Systems Engineer, AI Validation",
+        "Systems Engineer, Robotaxi",
+        "Systems Engineer - Robotics",
+        "Senior Systems Engineer, Vehicle Security",
+        "Hardware Reliability Engineer Technical Lead",
+        "Engineering Manager, Hardware Validation",
+        "Application Engineer - Technical Customer Lead",
     ],
 )
 def test_classify_job_keeps_team_and_hardware_titles_as_noise(title):
@@ -233,6 +241,10 @@ def test_classify_job_keeps_team_and_hardware_titles_as_noise(title):
         ("Senior Firmware Engineer, FPGA", "SWE/DE"),
         ("Senior Systems Engineer, Virtualization", "SRE/DevOps"),
         ("Machine Learning Engineer, Hardware Engineering Tools", "DS/ML/Algos"),
+        ("Site Reliability Engineer, Hardware Fleet", "SRE/DevOps"),
+        ("Engineering Manager, Release Validation", "SWE/DE"),
+        ("Senior AI Application Engineer, Creator Tools", "SWE/DE"),
+        ("Analytics Lead, Full Stack", "DA/BI"),
     ],
 )
 def test_team_and_hardware_vetoes_leave_real_engineering_titles(title, category):

@@ -44,6 +44,13 @@ Anything unmatched is noise and is dropped, apart from the fallbacks below.
   teams ("Hardware Engineering Manager").
 - Business-systems and legal-systems engineers, who run enterprise
   applications rather than infrastructure ("Business Systems Engineer").
+- Hardware, validation, robotics and vehicle systems engineers, who design
+  physical products ("Hardware Systems Engineer", "Systems Engineer,
+  Robotaxi").
+- Hardware reliability engineers and hardware engineering managers
+  ("Engineering Manager, Hardware Validation").
+- Customer-facing application engineers ("Application Engineer - Technical
+  Customer Lead").
 - Traders who are not systematic: discretionary, sales, OTC, floor and
   financing traders.
 
@@ -186,6 +193,10 @@ Lead, Senior, Mid, Junior, Intern, Graduate.
 - A label splits on `/`, `;` or ` or ` only when every part names a known
   place.
 - Free text is never split on commas.
+- A remote annotation around a known place is dropped: "Remote - Singapore",
+  "Remote Australia", "Taiwan (Remote)", "Singapore Remote" and "Bangalore -
+  Remote" all name the place. A label naming no known place keeps its
+  annotation ("Any Office or Remote").
 - Unresolved offices in new rows appear in the run summary.
 - A few firms use the posting's location label instead of its office list:
   - GovTech: its office list names teams.

@@ -115,7 +115,8 @@ live writes.
   - Noise titles: recruiter, solutions-architect, legal-engineer, developer
     relations/advocacy, leads of customer-facing or hardware engineering
     teams ("Sales Engineering Manager", "Hardware Engineering Manager"),
-    and business- or legal-systems engineers.
+    business- or legal-systems engineers, and hardware, validation,
+    robotics or vehicle systems engineers.
   - Engineering or developer keywords alone do not make a product, program,
     project, product-strategy, product-marketing, technical-writer or
     service-delivery-manager title an engineering role.
