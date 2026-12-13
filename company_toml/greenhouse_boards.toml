@@ -371,6 +371,51 @@ firm = "CoreWeave"
 company_type = "Data/Cloud Infrastructure"
 
 [[boards]]
+token = "affirm"
+firm = "Affirm"
+company_type = "Fintech"
+
+[[boards]]
+token = "gleanwork"
+firm = "Glean"
+company_type = "Applied AI Products"
+
+[[boards]]
+token = "chime"
+firm = "Chime"
+company_type = "Fintech"
+
+[[boards]]
+token = "mercury"
+firm = "Mercury"
+company_type = "Fintech"
+
+[[boards]]
+token = "brex"
+firm = "Brex"
+company_type = "Fintech"
+
+[[boards]]
+token = "togetherai"
+firm = "Together AI"
+company_type = "Data/Cloud Infrastructure"
+
+[[boards]]
+token = "duolingo"
+firm = "Duolingo"
+company_type = "Consumer/Media & Entertainment"
+
+[[boards]]
+token = "eclipsetrading"
+firm = "Eclipse Trading"
+company_type = "Prop Trading/Hedge Fund"
+
+[[boards]]
+token = "vivcourt"
+firm = "VivCourt"
+company_type = "Prop Trading/Hedge Fund"
+
+[[boards]]
 token = "engineersgate"
 firm = "Engineers Gate"
 company_type = "Prop Trading/Hedge Fund"

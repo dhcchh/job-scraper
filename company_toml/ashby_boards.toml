@@ -164,3 +164,18 @@ company_type = "Gaming"
 token = "old-mission-capital"
 firm = "Old Mission"
 company_type = "Prop Trading/Hedge Fund"
+
+[[boards]]
+token = "plaid"
+firm = "Plaid"
+company_type = "Fintech"
+
+[[boards]]
+token = "applied"
+firm = "Applied Intuition"
+company_type = "Applied AI Products"
+
+[[boards]]
+token = "wayve"
+firm = "Wayve"
+company_type = "Applied AI Products"
