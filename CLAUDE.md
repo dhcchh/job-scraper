@@ -113,10 +113,12 @@ live writes.
   locations remain visible in coverage reports.
 - Role category precedence is intentional. Full rules: [docs/rules.md](docs/rules.md).
   - Noise titles: recruiter, solutions-architect, legal-engineer, developer
-    relations/advocacy, and leads of customer-facing engineering teams
-    ("Sales Engineering Manager").
-  - Data-engineering keywords alone do not make a product, program, project,
-    technical-writer or service-delivery-manager title an engineering role.
+    relations/advocacy, leads of customer-facing or hardware engineering
+    teams ("Sales Engineering Manager", "Hardware Engineering Manager"),
+    and business- or legal-systems engineers.
+  - Engineering or developer keywords alone do not make a product, program,
+    project, product-strategy, product-marketing, technical-writer or
+    service-delivery-manager title an engineering role.
   - QT/QR excludes discretionary, sales, OTC, floor and financing traders.
   - Bare research titles depend on `company_type`.
   - Amazon's own keywords and noise apply only when `source` is Amazon. The

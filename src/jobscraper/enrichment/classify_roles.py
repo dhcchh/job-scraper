@@ -178,8 +178,10 @@ _NOISE_TITLE_RE = re.compile(
 # pre-sales title, a data-engineering keyword names the team, not the job
 # ("Sr. Product Manager, Data Engineering") -- DE is meant for proper
 # data-engineering roles only. The same goes for the other team-name
-# "... engineering" keywords, and for "developer" on a "Product Manager,
-# Developer Productivity" title.
+# "... engineering" keywords, for "developer" on a "Product Manager,
+# Developer Productivity" or "Product Strategy Lead - AI Developer Platform"
+# title, and for "manager, engineering" running across the comma in
+# "Technical Program Manager, Engineering Excellence".
 _TEAM_KEYWORDS = frozenset(
     {
         "developer",
@@ -193,10 +195,14 @@ _TEAM_KEYWORDS = frozenset(
         "infrastructure engineering",
         "platform engineering",
         "portfolio management engineering",
+        "software engineering",
+        "manager, engineering",
+        "manager, software engineering",
     }
 )
 _NOT_AN_ENGINEERING_ROLE_RE = re.compile(
     r"\b(?:product|program|project) managers?\b|\bproduct owners?\b"
+    r"|\bproduct (?:strategy|marketing)\b"
     r"|\bsolutions specialists?\b|\btechnical writers?\b"
     r"|\bservice delivery managers?\b",
     re.IGNORECASE,
@@ -239,11 +245,20 @@ _NOT_A_SOFTWARE_DEVELOPER_RE = re.compile(
 )
 
 # Leads of customer-facing engineering teams are noise: "Solutions
-# Engineering Lead", "Sales Engineering Manager".
+# Engineering Lead", "Sales Engineering Manager". So are leads of hardware
+# teams: "Hardware Engineering Manager", "Data Center - Manufacturing
+# Engineering Manager".
 _NOT_SOFTWARE_ENGINEERING_RE = re.compile(
-    r"\b(?:support|solutions?|field|sales|legal|operations|vendor|systems)"
-    r" engineering\b",
+    r"\b(?:support|solutions?|field|sales|legal|operations|vendor|systems"
+    r"|hardware|manufacturing|mechanical|electrical) engineering\b",
     re.IGNORECASE,
+)
+
+# Business and legal systems engineers run enterprise applications
+# (finance, tax, legal tooling), not infrastructure: "Business Systems
+# Engineer", "Senior Systems Engineer, Legal Systems".
+_NOT_INFRASTRUCTURE_SYSTEMS_RE = re.compile(
+    r"\b(?:business|legal) systems\b", re.IGNORECASE
 )
 
 def _keyword_vetoes(
@@ -256,6 +271,7 @@ def _keyword_vetoes(
         (_HARDWARE_RE, frozenset({"product engineer"})),
         (_NOT_A_SOFTWARE_DEVELOPER_RE, frozenset({"developer"})),
         (_NOT_SOFTWARE_ENGINEERING_RE, frozenset({"engineering manager"})),
+        (_NOT_INFRASTRUCTURE_SYSTEMS_RE, frozenset({"systems engineer"})),
     )
 
 

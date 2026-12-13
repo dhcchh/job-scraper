@@ -40,12 +40,21 @@ Anything unmatched is noise and is dropped, apart from the fallbacks below.
 - Legal-engineer titles.
 - Developer-relations and developer-advocacy titles.
 - Leads of customer-facing engineering teams ("Sales Engineering Manager").
+- Leads of hardware, manufacturing, mechanical and electrical engineering
+  teams ("Hardware Engineering Manager").
+- Business-systems and legal-systems engineers, who run enterprise
+  applications rather than infrastructure ("Business Systems Engineer").
 - Traders who are not systematic: discretionary, sales, OTC, floor and
   financing traders.
 
-**Team names don't make a role.** A data-engineering keyword on a product,
-program, project, technical-writer or service-delivery title doesn't make it
-an engineering role ("Product Manager, Data Engineering").
+**Team names don't make a role.** An engineering or "developer" keyword on
+a product, program, project, product-strategy, product-marketing,
+technical-writer or service-delivery title names the team or the audience,
+not the job:
+
+- "Product Manager, Data Engineering"
+- "Technical Program Manager, Engineering Excellence"
+- "Product Strategy Lead - AI Developer Platform"
 
 ### Amazon only
 

@@ -206,6 +206,42 @@ def test_classify_job_keeps_new_keywords_off_non_engineering_titles(title):
 @pytest.mark.parametrize(
     "title",
     [
+        # Live postings that matched an engineering keyword (2026-12-13).
+        "Technical Program Manager, Engineering Excellence",
+        "Senior Product Manager, Engineering Acceleration",
+        "Product Manager, Software Engineering Productivity",
+        "Product Strategy Lead - AI Developer Platform",
+        "Developer Product Marketing Manager, Agentic",
+        "Hardware Engineering Manager",
+        "Data Center - Manufacturing Engineering Manager",
+        "Business Systems Engineer",
+        "Staff Business Systems Engineer – Tax Technology",
+        "Systems Engineer II - R&D Business Systems",
+        "Senior Systems Engineer, Legal Systems",
+    ],
+)
+def test_classify_job_keeps_team_and_hardware_titles_as_noise(title):
+    assert classify_job(_job(title)) is None
+
+
+@pytest.mark.parametrize(
+    ("title", "category"),
+    [
+        ("Manager, Engineering", "SWE/DE"),
+        ("Manager, Software Engineering - Payments", "SWE/DE"),
+        ("Software Engineer, Business Systems", "SWE/DE"),
+        ("Senior Firmware Engineer, FPGA", "SWE/DE"),
+        ("Senior Systems Engineer, Virtualization", "SRE/DevOps"),
+        ("Machine Learning Engineer, Hardware Engineering Tools", "DS/ML/Algos"),
+    ],
+)
+def test_team_and_hardware_vetoes_leave_real_engineering_titles(title, category):
+    assert classify_job(_job(title)) == category
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
         "2027 Research Summer Analyst",
         "Global Stock Selection Research – Technical Signals",
         "Senior Member of Research Staff, Optimization",
