@@ -481,7 +481,7 @@ def test_run_treats_a_failed_lever_board_like_a_failed_greenhouse_board(monkeypa
 
 
 def test_run_excludes_firm_from_prune_if_any_of_its_boards_failed(monkeypatch):
-    """Optiver has two board tokens under one firm -- if only one fails,
+    """A firm can have several board tokens -- if only one fails,
     the firm as a whole must still be excluded from fetched_boards, or the
     failed token's still-open postings would look closed and get pruned."""
     boards = [

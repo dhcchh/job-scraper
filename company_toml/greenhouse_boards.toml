@@ -1,12 +1,7 @@
 # Greenhouse job boards to scrape.
 
 [[boards]]
-token = "optiverneurips"
-firm = "Optiver"
-company_type = "Prop Trading/Hedge Fund"
-
-[[boards]]
-token = "optiverprivate"
+token = "optiverus"
 firm = "Optiver"
 company_type = "Prop Trading/Hedge Fund"
 
