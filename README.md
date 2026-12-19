@@ -70,6 +70,7 @@ Older roles are in the job tracker, unlocked with points.
 - TikTok (lifeattiktok.com)
 - ByteDance (joinbytedance.com)
 - Oracle Recruiting Cloud
+- Shopee (careers.shopee.sg)
 
 Firms and tokens live in [`company_toml/`](company_toml/).
 
@@ -181,7 +182,7 @@ For the DM:
 
 ## Adding or changing a board
 
-Add an entry to `company_toml/<provider>_boards.toml`. The provider is one of `greenhouse`, `lever`, `ashby`, `smartrecruiters`, `eightfold`, `eightfold_pcsx`, `recruitee`, `amazon`, `apple`, `tiktok`, `bytedance` or `oracle_recruiting`.
+Add an entry to `company_toml/<provider>_boards.toml`. The provider is one of `greenhouse`, `lever`, `ashby`, `smartrecruiters`, `eightfold`, `eightfold_pcsx`, `recruitee`, `amazon`, `apple`, `tiktok`, `bytedance`, `oracle_recruiting` or `shopee`.
 
 ```toml
 [[boards]]
@@ -218,7 +219,11 @@ company_type = "Fintech"
   - A tenant's sites are listed at `https://<host>/hcmRestApi/resources/latest/recruitingCESites?onlyData=true`. Use the one whose `StatusCode` is `ORA_ACTIVE`.
   - A site the tenant doesn't have, or an inactive one, fails the board. The search itself would answer an unknown site number with another site's postings.
   - The search can count postings it never lists. A shortfall is accepted only when the oldest-first order lists the same postings.
-- **Eightfold, Amazon, Apple, TikTok and ByteDance:** the endpoints are undocumented. Oracle documents its search but marks it for Oracle's internal use. Validate each tenant, category, team, city or location first.
+- **Shopee:** the token lists city IDs from Sea's applicant tracking system, separated by commas. `"25"` is Singapore.
+  - The IDs, with each city's open postings, are listed at `https://ats.workatsea.com/ats/api/v1/user/city/job_count/`.
+  - A city the site's metadata doesn't list fails the board. The search itself ignores an unknown city.
+  - Only postings in the listed cities are kept, and an empty listing fails the board.
+- **Eightfold, Amazon, Apple, TikTok, ByteDance and Shopee:** the endpoints are undocumented. Oracle documents its search but marks it for Oracle's internal use. Validate each tenant, category, team, city or location first.
 
 Then check it:
 

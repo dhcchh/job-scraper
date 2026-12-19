@@ -13,6 +13,7 @@ The scraper reads open postings from company career boards, keeps the roles it c
    - ByteDance does the same after fetching a CSRF token, then fetches TikTok's listing to leave TikTok's postings to TikTok.
    - Eightfold PCSX fetches its pages one at a time. A board searches one location, so it is a few pages.
    - Oracle Recruiting fetches 200-posting pages at fixed offsets, 4 at a time. Its total can count postings it never lists, so a listing short of its total is fetched again oldest first, and the shortfall is kept only if both orders list the same postings.
+   - Shopee fetches Sea's city metadata, then its cities' listing in 1,000-posting pages, one at a time.
 3. **Classify.** A title keyword picks one of five roles. A few fallbacks (generic senior titles, bare "research" or "analytics", Amazon's Software Development job family, Apple's software, machine-learning and student teams) cover titles without one, and the rest is noise. Drop it if every office is in an excluded country. The rest go to PAC or RoW. Role and region name one of ten tabs.
 4. **Plan.** Read every tab, check headers, find rows no longer listed, run the prune guard. Read the hidden Prune holds tab, and release a partial drop held long enough.
 5. **Write.** Append unseen postings. Re-read tabs that grew, since a saved sort can reorder rows. Delete closed rows. Held-back firms skip both.

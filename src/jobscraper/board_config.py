@@ -23,6 +23,7 @@ PROVIDER_LABELS: dict[str, str] = {
     "tiktok": "TikTok",
     "bytedance": "ByteDance",
     "oracle_recruiting": "Oracle Recruiting",
+    "shopee": "Shopee",
 }
 
 PROVIDERS: tuple[str, ...] = tuple(PROVIDER_LABELS)
@@ -59,6 +60,9 @@ _ORACLE_RECRUITING_TOKEN_RE = re.compile(
     r"^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*\.oraclecloud\.com"
     r"/CX_[0-9]+$"
 )
+
+# Sea's applicant-tracking city IDs, such as "25" (Singapore) or "25,31,29".
+_SHOPEE_TOKEN_RE = re.compile(r"^[0-9]+(?:,[0-9]+)*$")
 
 
 class BoardConfig(TypedDict):
@@ -213,6 +217,10 @@ def _validate_token(
             _ORACLE_RECRUITING_TOKEN_RE,
             "an oraclecloud.com host and a site number separated by a slash, "
             "such as 'iaziqy.fa.ocs.oraclecloud.com/CX_1'",
+        ),
+        "shopee": (
+            _SHOPEE_TOKEN_RE,
+            "comma-separated Sea city IDs such as '25,31,29'",
         ),
     }.get(
         provider,

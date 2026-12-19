@@ -18,6 +18,7 @@ def _set_boards(
     bytedance=(),
     eightfold_pcsx=(),
     oracle_recruiting=(),
+    shopee=(),
 ):
     monkeypatch.setattr(supported_companies.config, "GREENHOUSE_BOARDS", list(greenhouse))
     monkeypatch.setattr(supported_companies.config, "LEVER_BOARDS", list(lever))
@@ -33,6 +34,7 @@ def _set_boards(
     monkeypatch.setattr(
         supported_companies.config, "ORACLE_RECRUITING_BOARDS", list(oracle_recruiting)
     )
+    monkeypatch.setattr(supported_companies.config, "SHOPEE_BOARDS", list(shopee))
 
 
 def _board(token, firm, company_type):

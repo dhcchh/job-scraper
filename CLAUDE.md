@@ -134,6 +134,8 @@ live writes.
   - Oracle Recruiting rewrites the ISO names "Korea, Republic of", "Taiwan,
     Province of China" and "Viet Nam" by each office's country code, which
     the region rules otherwise misread.
+  - Shopee names one city per posting, with its country by the ISO code in
+    Sea's city metadata: Sea calls Taiwan's region "Taipei".
 - Region decisions live in `classify_region.py`; keep its country sets
   disjoint. Exclude a posting only if every office is excluded. Unknown
   locations remain visible in coverage reports.

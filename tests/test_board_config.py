@@ -118,6 +118,17 @@ def test_load_boards_accepts_oracle_recruiting_tokens(tmp_path, token):
     assert [board["token"] for board in load_boards(path)] == [token]
 
 
+@pytest.mark.parametrize("token", ["25", "25,31,29"])
+def test_load_boards_accepts_shopee_city_ids(tmp_path, token):
+    path = _write(tmp_path, "shopee_boards.toml", f'''
+        [[boards]]
+        token = "{token}"
+        firm = "Shopee"
+        company_type = "Consumer/Marketplace"
+    ''')
+    assert [board["token"] for board in load_boards(path)] == [token]
+
+
 def test_load_boards_rejects_unknown_fields(tmp_path):
     path = _write(
         tmp_path,
@@ -166,6 +177,10 @@ def test_load_boards_rejects_unknown_fields(tmp_path):
         ("oracle_recruiting_boards.toml", "jobs.example.com/CX_1"),
         ("oracle_recruiting_boards.toml", "oraclecloud.com.example.com/CX_1"),
         ("oracle_recruiting_boards.toml", "https://iaziqy.fa.ocs.oraclecloud.com/CX_1"),
+        ("shopee_boards.toml", "Singapore"),
+        ("shopee_boards.toml", "25,"),
+        ("shopee_boards.toml", "25, 31"),
+        ("shopee_boards.toml", "CT_163"),
     ],
 )
 def test_load_boards_rejects_malformed_provider_tokens(tmp_path, filename, token):

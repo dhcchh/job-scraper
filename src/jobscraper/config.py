@@ -29,6 +29,7 @@ APPLE_BOARDS = _BOARDS["apple"]
 TIKTOK_BOARDS = _BOARDS["tiktok"]
 BYTEDANCE_BOARDS = _BOARDS["bytedance"]
 ORACLE_RECRUITING_BOARDS = _BOARDS["oracle_recruiting"]
+SHOPEE_BOARDS = _BOARDS["shopee"]
 
 
 def board_sources() -> list[tuple[str, str, list[dict]]]:

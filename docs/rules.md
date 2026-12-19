@@ -169,7 +169,9 @@ never see them.
 
 Seniority comes from the title and department. For Greenhouse, the
 employment type is the fallback, so a metadata-only internship keeps its
-level. A posting with no match is `Unspecified`.
+level. For Shopee, the posting's employment level is: "Internship",
+"Entry Level" (Graduate) or "Experienced (Team Lead)" (Lead). A posting with
+no match is `Unspecified`.
 
 The levels, checked in order: Director/VP/Head, Manager, Principal, Staff,
 Lead, Senior, Mid, Junior, Intern, Graduate.
@@ -232,6 +234,9 @@ Lead, Senior, Mid, Junior, Intern, Graduate.
     read "Province of China, Taiwan".
   - "Viet Nam" becomes "Vietnam", which a bare "Viet Nam" needs to be
     excluded.
+- Shopee names one city per posting. Its country comes from the ISO code
+  Sea's metadata gives the city's region, not the region's name: Sea calls
+  Taiwan's region "Taipei", which doesn't resolve to a country.
 
 ## Dates
 
@@ -247,6 +252,7 @@ Lead, Senior, Mid, Junior, Intern, Graduate.
   update date.
 - Oracle Recruiting's first-published date is its `PostedDate`. It gives no
   update date.
+- Shopee gives none.
 
 ## Descriptions
 
@@ -259,6 +265,8 @@ Lead, Senior, Mid, Junior, Intern, Graduate.
 - Oracle Recruiting's is the search result's short description,
   responsibilities and qualifications, where the tenant fills them in. Uber
   fills in none.
+- Shopee's is the posting's team description, job description and
+  requirements.
 
 ## Salary
 
