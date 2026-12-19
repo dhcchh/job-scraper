@@ -146,7 +146,11 @@ live writes.
   - Engineering or developer keywords alone do not make a product, program,
     project, product-strategy, product-marketing, technical-writer or
     service-delivery-manager title an engineering role.
-  - QT/QR excludes discretionary, sales, OTC, floor and financing traders.
+  - QT/QR excludes discretionary, sales, OTC, floor and financing traders,
+    and "quant" on tax, accounting, UX research, product, program, project
+    or operations titles.
+  - A scientist titled by level alone ("Scientist II", "Sr Staff
+    Scientist, Tech") is DS/ML/Algos, after every keyword.
   - Bare research titles depend on `company_type`.
   - Amazon's own keywords and noise apply only when `source` is Amazon. The
     noise covers every data-centre role, Infrastructure Reliability &

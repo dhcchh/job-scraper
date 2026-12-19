@@ -20,6 +20,9 @@ CATEGORIES: list[tuple[str, tuple[str, ...]]] = [
             "machine learning",
             "ml",
             "applied scientist",
+            # Amazon Japan's new-grad and intern postings ("Applied
+            # Scientists , Amazon Japan Store Tech").
+            "applied scientists",
             "research scientist",
             "research engineer",
             "ai engineer",
@@ -229,6 +232,18 @@ _NOT_A_QUANT_TRADER_RE = re.compile(
     re.IGNORECASE,
 )
 
+# "Quant" and "quantitative" name the job only on quant work. On tax,
+# accounting, UX research, product, program, project or operations titles
+# they describe the method or the team: "Tax Manager, Quantitative",
+# "Senior Quantitative User Researcher", "Sr Product Manager - Quantitative
+# Growth", "Trading Desk Operations, Senior Associate - Quant Trading Team".
+_QUANT_KEYWORDS = frozenset({"quant", "quantitative"})
+_NOT_QUANT_WORK_RE = re.compile(
+    r"\btax\b|\baccount(?:ing|ants?)\b|\bux\b|\buser research"
+    r"|\b(?:product|program|project) managers?\b|\boperations\b",
+    re.IGNORECASE,
+)
+
 # Waymo's "Silicon Product Engineer" is a chip role, and so are "Hardware
 # Reliability Engineer" and "Engineering Manager, Hardware Validation".
 _HARDWARE_RE = re.compile(r"\b(?:silicon|hardware|manufacturing)\b", re.IGNORECASE)
@@ -281,6 +296,7 @@ def _keyword_vetoes(
     return (
         (_NOT_AN_ENGINEERING_ROLE_RE, team_keywords),
         (_NOT_A_QUANT_TRADER_RE, _TRADER_KEYWORDS),
+        (_NOT_QUANT_WORK_RE, _QUANT_KEYWORDS),
         (
             _HARDWARE_RE,
             frozenset({"product engineer", "reliability engineer", "engineering manager"}),
@@ -320,6 +336,19 @@ _GENERIC_ENGINEERING_KEYWORDS = (
     "engineering intern",
     "engineering internship",
     "engineering summer analyst",
+)
+
+# A scientist titled by level alone, with at most a team after it, is a
+# data or applied scientist: Uber's "Scientist II - Delivery Marketplace",
+# "Sr Staff Scientist - Mobility Marketplace" and "Staff Scientist, Tech",
+# Amazon's "Sr. Principal Scientist, Stores Economics and Science". A
+# scientist named by field ("RF Systems Scientist", "Audio Scientist")
+# doesn't match. Checked only after every keyword, like the generic
+# engineering titles.
+_LEVELED_SCIENTIST_RE = re.compile(
+    r"^(?:(?:senior|sr\.?|staff|principal|lead|distinguished|junior|jr\.?"
+    r"|associate)\s+)*scientist(?:\s+(?:i{1,3}|iv|[1-5]))?(?:\s*[,(:|–—-]|$)",
+    re.IGNORECASE,
 )
 
 # A bare "Research"/"Researcher" title names quant research at a trading firm
@@ -649,6 +678,8 @@ def classify_job(job: Job) -> str | None:
         contains_keyword(text, keyword) for keyword in _GENERIC_ENGINEERING_KEYWORDS
     ):
         return "SWE/DE"
+    if _LEVELED_SCIENTIST_RE.search(text):
+        return "DS/ML/Algos"
     research_category = _RESEARCH_CATEGORY_BY_COMPANY_TYPE.get(job.company_type)
     if (
         research_category is not None

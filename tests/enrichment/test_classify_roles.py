@@ -182,6 +182,70 @@ def test_classify_job_keeps_non_quant_traders_as_noise(title):
 @pytest.mark.parametrize(
     "title",
     [
+        "Tax Manager, Quantitative",
+        "Senior Quantitative User Researcher",
+        "UX Quantitative Research Intern (USA)",
+        "Sr Product Manager - Quantitative Growth",
+        "Trading Desk Operations, Senior Associate to Director level - Quant Trading Team",
+        "Quantitative Accounting Analyst",
+    ],
+)
+def test_classify_job_keeps_quant_qualified_non_quant_jobs_as_noise(title):
+    assert classify_job(_job(title)) is None
+
+
+@pytest.mark.parametrize(
+    "title,expected",
+    [
+        ("Quantitative Researcher - Prediction Markets, Quant Trading", "QT/QR"),
+        ("Quantitative Trader (D1 Liquidity)", "QT/QR"),
+        # The veto removes only "quant" and "quantitative".
+        ("Trading Operations Engineer, Quant Infrastructure", "SRE/DevOps"),
+    ],
+)
+def test_quant_veto_leaves_quant_work_alone(title, expected):
+    assert classify_job(_job(title)) == expected
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Scientist II - Delivery Marketplace (Multiple Teams)",
+        "Scientist II, Tech",
+        "Senior Scientist - Mobility Marketplace (Multiple Teams)",
+        "Sr Scientist, Tech - Science",
+        "Sr Staff Scientist - Mobility Marketplace",
+        "Staff Scientist, Marketplace (Multiple Teams)",
+        "Sr. Principal Scientist, Stores Economics and Science",
+        "Sr Scientist, Agentic AI, AWS Governance",
+        "Scientist",
+        "Senior Scientist",
+        # The plural keyword, from Amazon Japan's new-grad postings.
+        "【Class of 2028／Full-Time】Applied Scientists , Amazon Japan Store Tech",
+    ],
+)
+def test_classify_job_routes_leveled_scientists_to_ds_ml(title):
+    assert classify_job(_job(title)) == "DS/ML/Algos"
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "RF Systems Scientist, Leo Antenna Team",
+        "Principal Audio Scientist, Fauna",
+        "Senior Fabrication R&D Scientist, Center for Quantum Computing",
+        "Language Measurement Scientist",
+        "Scientist in Residence",
+        "Scientists' Liaison",
+    ],
+)
+def test_classify_job_keeps_scientists_named_by_field_as_noise(title):
+    assert classify_job(_job(title)) is None
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
         "Technical Support Engineering Leader, Singapore",
         "Dedicated Support Engineering Lead",
         "Solutions Engineering Lead",

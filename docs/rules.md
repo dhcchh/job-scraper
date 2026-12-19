@@ -28,6 +28,9 @@ Anything unmatched is noise and is dropped, apart from the fallbacks below.
 **Fallbacks**
 
 - Generic senior engineering titles go to SWE/DE.
+- A scientist named only by level, with at most a team after it, goes to
+  DS/ML/Algos: "Scientist II, Tech", "Sr Staff Scientist - Mobility
+  Marketplace". A scientist named by field ("RF Systems Scientist") doesn't.
 - Bare "research" goes to QT/QR at `Prop Trading/Hedge Fund` firms.
 - Bare "research" goes to DS/ML/Algos at `AI Lab` firms.
 - Bare "analytics" goes to DA/BI.
@@ -53,6 +56,10 @@ Anything unmatched is noise and is dropped, apart from the fallbacks below.
   Customer Lead").
 - Traders who are not systematic: discretionary, sales, OTC, floor and
   financing traders.
+- "Quant" or "quantitative" on a tax, accounting, UX research, product,
+  program, project or operations title, where it describes the method or
+  the team: "Tax Manager, Quantitative", "Senior Quantitative User
+  Researcher".
 
 **Team names don't make a role.** An engineering or "developer" keyword on
 a product, program, project, product-strategy, product-marketing,
