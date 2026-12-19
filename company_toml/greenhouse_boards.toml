@@ -424,3 +424,8 @@ company_type = "Prop Trading/Hedge Fund"
 token = "thunes"
 firm = "Thunes"
 company_type = "Fintech"
+
+[[boards]]
+token = "motional"
+firm = "Motional"
+company_type = "Applied AI Products"
