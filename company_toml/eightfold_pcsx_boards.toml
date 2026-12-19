@@ -4,3 +4,28 @@
 token = "paypal/paypal.com/Singapore"
 firm = "PayPal"
 company_type = "Fintech"
+
+[[boards]]
+token = "citi/citi.com/Singapore"
+firm = "Citi"
+company_type = "Bank"
+
+[[boards]]
+token = "citi/citi.com/Hong Kong"
+firm = "Citi"
+company_type = "Bank"
+
+[[boards]]
+token = "morganstanley/morganstanley.com/Hong Kong"
+firm = "Morgan Stanley"
+company_type = "Bank"
+
+[[boards]]
+token = "autodesk/autodesk.com/Singapore"
+firm = "Autodesk"
+company_type = "Enterprise/Productivity Software"
+
+[[boards]]
+token = "nvidia/nvidia.com/Singapore"
+firm = "NVIDIA"
+company_type = "Data/Cloud Infrastructure"
