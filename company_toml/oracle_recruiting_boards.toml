@@ -7,3 +7,13 @@ company_type = "Consumer/Marketplace"
 token = "eeho.fa.us2.oraclecloud.com/CX_45001"
 firm = "Oracle"
 company_type = "Data/Cloud Infrastructure"
+
+[[boards]]
+token = "hdpc.fa.us2.oraclecloud.com/CX_3002"
+firm = "Goldman Sachs"
+company_type = "Bank"
+
+[[boards]]
+token = "hdpc.fa.us2.oraclecloud.com/CX_3001"
+firm = "Goldman Sachs"
+company_type = "Bank"

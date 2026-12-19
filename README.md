@@ -299,6 +299,11 @@ If the token expires or the machine is down, the fallback schedule runs instead,
   - Google
   - The Trade Desk
   - Atlassian
+- JPMorgan, on Oracle Recruiting (`jpmc.fa.oraclecloud.com/CX_1001`). Not added yet:
+  - Its host answered 503 "Unplanned Outage" pages for about a day (2026-12-18 to 2026-12-19), then recovered.
+  - Unlike the other Oracle tenants, it sits on its own front end, so a fetch that works locally doesn't show GitHub Actions can reach it.
+  - Before adding it, dispatch Board Health on a branch that adds it. That run fetches every board from Actions without opening the sheet.
+  - An outage after it's added fails its board, and the daily run with it, until the host recovers.
 - A lock shared by local and Actions writers.
 - Numeric seniority such as Engineer II.
 - A searchable, mobile-friendly site on the Hetzner server, replacing the sheet:
