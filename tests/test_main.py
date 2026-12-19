@@ -33,6 +33,7 @@ def _patch_sheet_functions(monkeypatch, prune_calls, append_calls=None):
     # / company_toml/apple_boards.toml / company_toml/tiktok_boards.toml
     # / company_toml/bytedance_boards.toml
     # / company_toml/eightfold_pcsx_boards.toml
+    # / company_toml/oracle_recruiting_boards.toml
     # over the network -- a test exercising one of those loops overrides it
     # itself.
     monkeypatch.setattr(main.config, "LEVER_BOARDS", [])
@@ -45,6 +46,7 @@ def _patch_sheet_functions(monkeypatch, prune_calls, append_calls=None):
     monkeypatch.setattr(main.config, "TIKTOK_BOARDS", [])
     monkeypatch.setattr(main.config, "BYTEDANCE_BOARDS", [])
     monkeypatch.setattr(main.config, "EIGHTFOLD_PCSX_BOARDS", [])
+    monkeypatch.setattr(main.config, "ORACLE_RECRUITING_BOARDS", [])
     # main.run() always syncs the supported-company tab before fetching jobs.
     # Keep orchestration tests isolated from gspread and Telegram unless a
     # test explicitly replaces this mock to inspect the call.

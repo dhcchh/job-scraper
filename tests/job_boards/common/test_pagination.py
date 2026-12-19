@@ -1,5 +1,7 @@
 """Tests for job_boards.common.pagination using fake integrations."""
 
+import logging
+
 import pytest
 
 from jobscraper.job_boards.common import http, pagination
@@ -443,3 +445,146 @@ def test_paginate_numbered_pages_rejects_a_duplicate_on_one_page():
 
     with pytest.raises(http.IncompleteBoardResponse, match="duplicate"):
         _paginate_numbered(listing)
+
+
+class _OffsetListing:
+    """Serve `paginate_offsets` pages by (order, offset).
+
+    A page's last payload repeats once the earlier ones are used up.
+    """
+
+    def __init__(self, payloads):
+        self._payloads = {key: list(values) for key, values in payloads.items()}
+        self.calls = []
+
+    def __call__(self, offset, order):
+        self.calls.append((order, offset))
+        payloads = self._payloads[(order, offset)]
+        return payloads.pop(0) if len(payloads) > 1 else payloads[0]
+
+
+def _paginate_offsets(listing, **kwargs):
+    return pagination.paginate_offsets(
+        "test", "board", listing, page_size=2, orders=("new", "old"),
+        total_key="total", items_key="items", **kwargs,
+    )
+
+
+@pytest.mark.parametrize("workers", [1, 3])
+def test_paginate_offsets_fetches_each_page_once_in_listing_order(workers):
+    listing = _OffsetListing({
+        ("new", 0): [_numbered_page("ab", 5)],
+        ("new", 2): [_numbered_page("cd", 5)],
+        ("new", 4): [_numbered_page("e", 5)],
+    })
+
+    assert _item_ids(_paginate_offsets(listing, workers=workers)) == list("abcde")
+    assert sorted(listing.calls) == [("new", 0), ("new", 2), ("new", 4)]
+
+
+def test_paginate_offsets_returns_nothing_for_an_empty_listing():
+    listing = _OffsetListing({("new", 0): [_numbered_page("", 0)]})
+
+    assert _paginate_offsets(listing) == []
+    assert listing.calls == [("new", 0)]
+
+
+def test_paginate_offsets_accepts_unlisted_items_both_orders_agree_on(caplog):
+    caplog.set_level(logging.INFO)
+    # One counted item is never listed. It keeps its offset, so its page
+    # comes back short and the next page still starts at offset 2.
+    listing = _OffsetListing({
+        ("new", 0): [_numbered_page("a", 4)],
+        ("new", 2): [_numbered_page("cd", 4)],
+        ("old", 0): [_numbered_page("dc", 4)],
+        ("old", 2): [_numbered_page("a", 4)],
+    })
+
+    assert _item_ids(_paginate_offsets(listing)) == list("acd")
+    assert "both orders list the same 3 of 4" in caplog.text
+
+
+def test_paginate_offsets_refetches_when_the_orders_disagree(caplog):
+    listing = _OffsetListing({
+        ("new", 0): [_numbered_page("a", 4), _numbered_page("ab", 4)],
+        ("new", 2): [_numbered_page("cd", 4)],
+        ("old", 0): [_numbered_page("dc", 4)],
+        ("old", 2): [_numbered_page("b", 4)],
+    })
+
+    assert _item_ids(_paginate_offsets(listing)) == list("abcd")
+    assert "different item" in caplog.text
+
+
+def test_paginate_offsets_fails_when_the_orders_keep_disagreeing():
+    listing = _OffsetListing({
+        ("new", 0): [_numbered_page("a", 4)],
+        ("new", 2): [_numbered_page("cd", 4)],
+        ("old", 0): [_numbered_page("dc", 4)],
+        ("old", 2): [_numbered_page("b", 4)],
+    })
+
+    with pytest.raises(http.IncompleteBoardResponse, match="3 of 4 item"):
+        _paginate_offsets(listing)
+
+
+def test_paginate_offsets_fails_a_shortfall_whose_total_changes_between_orders():
+    listing = _OffsetListing({
+        ("new", 0): [_numbered_page("a", 4)],
+        ("new", 2): [_numbered_page("cd", 4)],
+        ("old", 0): [_numbered_page("dc", 5)],
+        ("old", 2): [_numbered_page("a", 5)],
+        ("old", 4): [_numbered_page("", 5)],
+    })
+
+    with pytest.raises(http.IncompleteBoardResponse, match="different item"):
+        _paginate_offsets(listing)
+
+
+def test_paginate_offsets_retries_a_total_that_changes_mid_fetch():
+    listing = _OffsetListing({
+        ("new", 0): [_numbered_page("ab", 4), _numbered_page("ab", 3)],
+        ("new", 2): [_numbered_page("cd", 5), _numbered_page("c", 3)],
+    })
+
+    assert _item_ids(_paginate_offsets(listing)) == list("abc")
+
+
+def test_paginate_offsets_fails_a_total_that_keeps_changing():
+    listing = _OffsetListing({
+        ("new", 0): [_numbered_page("ab", 4)],
+        ("new", 2): [_numbered_page("cd", 5)],
+    })
+
+    with pytest.raises(http.IncompleteBoardResponse, match="total changed"):
+        _paginate_offsets(listing)
+
+
+def test_paginate_offsets_fails_a_repeated_item():
+    # "b" repeats because the listing moved between pages.
+    listing = _OffsetListing({
+        ("new", 0): [_numbered_page("ab", 4)],
+        ("new", 2): [_numbered_page("bd", 4)],
+    })
+
+    with pytest.raises(http.RepeatedIds):
+        _paginate_offsets(listing)
+    assert len(listing.calls) == 4  # the board was fetched twice
+
+
+@pytest.mark.parametrize(
+    ("first", "rest", "match"),
+    [
+        ("abc", "d", "more than 2"),
+        ("ab", "cde", "more than 2"),
+        ("ab", "cd", "more than reported total"),
+    ],
+)
+def test_paginate_offsets_rejects_more_items_than_it_asked_for(first, rest, match):
+    listing = _OffsetListing({
+        ("new", 0): [_numbered_page(first, 3)],
+        ("new", 2): [_numbered_page(rest, 3)],
+    })
+
+    with pytest.raises(http.IncompleteBoardResponse, match=match):
+        _paginate_offsets(listing)

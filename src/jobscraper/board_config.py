@@ -22,6 +22,7 @@ PROVIDER_LABELS: dict[str, str] = {
     "apple": "Apple",
     "tiktok": "TikTok",
     "bytedance": "ByteDance",
+    "oracle_recruiting": "Oracle Recruiting",
 }
 
 PROVIDERS: tuple[str, ...] = tuple(PROVIDER_LABELS)
@@ -50,6 +51,13 @@ _EIGHTFOLD_PCSX_TOKEN_RE = re.compile(
     r"^[a-z0-9]+(?:-[a-z0-9]+)*"
     r"/[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+"
     r"/[A-Za-z]+(?: [A-Za-z]+)*$"
+)
+
+# An Oracle Recruiting Cloud tenant's host and its candidate experience
+# site number, such as "iaziqy.fa.ocs.oraclecloud.com/CX_1".
+_ORACLE_RECRUITING_TOKEN_RE = re.compile(
+    r"^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*\.oraclecloud\.com"
+    r"/CX_[0-9]+$"
 )
 
 
@@ -200,6 +208,11 @@ def _validate_token(
             _EIGHTFOLD_PCSX_TOKEN_RE,
             "an eightfold.ai subdomain, careers domain and location separated "
             "by slashes, such as 'paypal/paypal.com/Singapore'",
+        ),
+        "oracle_recruiting": (
+            _ORACLE_RECRUITING_TOKEN_RE,
+            "an oraclecloud.com host and a site number separated by a slash, "
+            "such as 'iaziqy.fa.ocs.oraclecloud.com/CX_1'",
         ),
     }.get(
         provider,

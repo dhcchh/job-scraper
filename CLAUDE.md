@@ -91,6 +91,9 @@ live writes.
   is repaired by refetching them, not rejected. The distinct rows must still
   reach the total, and the first page is rechecked for postings added
   mid-fetch.
+  Oracle Recruiting's total can count postings its search never lists. A
+  listing short of its total is accepted only when the oldest-first order
+  lists the same postings (`pagination.paginate_offsets`).
 - Plan the prune guard across all job tabs before any job append. Hold both
   appends and prunes for flagged firms so repeated runs keep the same
   baseline. `FORCE_PRUNE_FIRMS` overrides a hold for confirmed closures.
@@ -128,6 +131,9 @@ live writes.
     no parent chain, so it names the city alone.
   - Eightfold PCSX reads `locations`, not `standardizedLocations`, whose
     "Tokyo, Tokyo, JP" and bare "SG" don't resolve to a country.
+  - Oracle Recruiting rewrites the ISO names "Korea, Republic of", "Taiwan,
+    Province of China" and "Viet Nam" by each office's country code, which
+    the region rules otherwise misread.
 - Region decisions live in `classify_region.py`; keep its country sets
   disjoint. Exclude a posting only if every office is excluded. Unknown
   locations remain visible in coverage reports.

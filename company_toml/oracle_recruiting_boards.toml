@@ -1,0 +1,9 @@
+[[boards]]
+token = "iaziqy.fa.ocs.oraclecloud.com/CX_1"
+firm = "Uber"
+company_type = "Consumer/Marketplace"
+
+[[boards]]
+token = "eeho.fa.us2.oraclecloud.com/CX_45001"
+firm = "Oracle"
+company_type = "Data/Cloud Infrastructure"

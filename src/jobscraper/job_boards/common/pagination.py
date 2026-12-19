@@ -270,6 +270,93 @@ def _paginate_overlapping(
     return items
 
 
+def paginate_offsets(
+    source: str,
+    identifier: str,
+    fetch_page: Callable[[int, str], dict],
+    *,
+    page_size: int,
+    orders: tuple[str, str],
+    total_key: str,
+    items_key: str,
+    id_key: str = "id",
+    workers: int = 1,
+) -> list[dict]:
+    """Fetch every item of an offset-paged listing whose total may count
+    items it never lists.
+
+    `fetch_page(offset, order)` returns the page starting at `offset` of the
+    listing sorted by `order`. The first page gives the total; the pages at
+    each multiple of `page_size` up to it are fetched with `workers`
+    requests at a time. Every page must report the same total, and no ID
+    may repeat.
+
+    An item counted but never listed still takes its place in the offsets,
+    so the page holding it comes back short; the next page still starts at
+    the next multiple of `page_size`. A listing that lists fewer items than
+    its total is fetched again in `orders[1]`. The shortfall is accepted
+    only if that pass lists the same items under the same total: an item
+    skipped because the listing moved would not be skipped in both orders.
+    Any other failure fetches the board once more and then fails it.
+    """
+    pages = _PageFormat(total_key, items_key, id_key)
+
+    def ids(items: list[dict]) -> set[str]:
+        return {normalize_job_id(item[id_key]) for item in items}
+
+    def fetch() -> list[dict]:
+        total, items = _paginate_offsets(fetch_page, pages, orders[0], page_size, workers)
+        if len(items) == total:
+            return items
+        logger.info(
+            "%s[%s]: %d of %d counted item(s) listed, checking the %s order",
+            source, identifier, len(items), total, orders[1],
+        )
+        other_total, other = _paginate_offsets(
+            fetch_page, pages, orders[1], page_size, workers
+        )
+        if other_total != total or ids(other) != ids(items):
+            raise IncompleteBoardResponse(
+                f"{len(items)} of {total} item(s) listed, and the {orders[1]} "
+                f"order listed {len(other)} of {other_total} different item(s)"
+            )
+        logger.info(
+            "%s[%s]: both orders list the same %d of %d counted item(s)",
+            source, identifier, len(items), total,
+        )
+        return items
+
+    return _fetch_twice(fetch, source, identifier, "page fetch")
+
+
+def _paginate_offsets(
+    fetch_page: Callable[[int, str], dict], pages: _PageFormat, order: str,
+    page_size: int, workers: int,
+) -> tuple[int, list[dict]]:
+    """Return one pass's total and items, in listing order."""
+    first = fetch_page(0, order)
+    total = pages.total(first)
+    offsets = range(page_size, total, page_size)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        payloads = [first, *pool.map(lambda offset: fetch_page(offset, order), offsets)]
+    items: list[dict] = []
+    for offset, payload in zip(range(0, max(total, 1), page_size), payloads):
+        if pages.total(payload) != total:
+            raise IncompleteBoardResponse("pagination total changed during fetch")
+        page = pages.items(payload, offset, allow_repeats=True)
+        if len(page) > page_size:
+            raise IncompleteBoardResponse(
+                f"page at offset {offset} has {len(page)} items, more than {page_size}"
+            )
+        items.extend(page)
+    if len(items) > total:
+        raise IncompleteBoardResponse(
+            f"received {len(items)} items, more than reported total {total}"
+        )
+    pages.validate_ids(items)
+    return total, items
+
+
 def paginate_numbered_pages(
     source: str,
     identifier: str,

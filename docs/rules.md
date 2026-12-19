@@ -216,6 +216,15 @@ Lead, Senior, Mid, Junior, Intern, Graduate.
 - Eightfold PCSX uses each posting's `locations`, not its
   `standardizedLocations`: the standardized "Tokyo, Tokyo, JP" and a bare
   "SG" don't resolve to a country, so they would land in RoW.
+- Oracle Recruiting uses the posting's primary location and its secondary
+  locations. Each ends in an ISO 3166 country name. Three of them are
+  rewritten by the office's country code before normalizing:
+  - "Korea, Republic of" becomes "South Korea": "Seoul, Korea, Republic of"
+    would otherwise land in RoW.
+  - "Taiwan, Province of China" becomes "Taiwan", which would otherwise
+    read "Province of China, Taiwan".
+  - "Viet Nam" becomes "Vietnam", which a bare "Viet Nam" needs to be
+    excluded.
 
 ## Dates
 
@@ -229,6 +238,8 @@ Lead, Senior, Mid, Junior, Intern, Graduate.
   ID encodes.
 - Eightfold PCSX's first-published date is its `postedTs`. It gives no
   update date.
+- Oracle Recruiting's first-published date is its `PostedDate`. It gives no
+  update date.
 
 ## Descriptions
 
@@ -238,6 +249,9 @@ Lead, Senior, Mid, Junior, Intern, Graduate.
 - TikTok's and ByteDance's is the posting's description followed by its
   requirements.
 - Eightfold PCSX's search returns none.
+- Oracle Recruiting's is the search result's short description,
+  responsibilities and qualifications, where the tenant fills them in. Uber
+  fills in none.
 
 ## Salary
 

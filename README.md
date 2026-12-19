@@ -69,6 +69,7 @@ Older roles are in the job tracker, unlocked with points.
 - Apple (jobs.apple.com)
 - TikTok (lifeattiktok.com)
 - ByteDance (joinbytedance.com)
+- Oracle Recruiting Cloud
 
 Firms and tokens live in [`company_toml/`](company_toml/).
 
@@ -180,7 +181,7 @@ For the DM:
 
 ## Adding or changing a board
 
-Add an entry to `company_toml/<provider>_boards.toml`. The provider is one of `greenhouse`, `lever`, `ashby`, `smartrecruiters`, `eightfold`, `eightfold_pcsx`, `recruitee`, `amazon`, `apple`, `tiktok` or `bytedance`.
+Add an entry to `company_toml/<provider>_boards.toml`. The provider is one of `greenhouse`, `lever`, `ashby`, `smartrecruiters`, `eightfold`, `eightfold_pcsx`, `recruitee`, `amazon`, `apple`, `tiktok`, `bytedance` or `oracle_recruiting`.
 
 ```toml
 [[boards]]
@@ -212,7 +213,12 @@ company_type = "Fintech"
   - Take the domain from the `domain=` parameter the careers page sends.
   - Only postings with an office naming the location are kept.
   - The source column says Eightfold, as for the v2 API.
-- **Eightfold, Amazon, Apple, TikTok and ByteDance:** the endpoints are undocumented. Validate each tenant, category, team, city or location first.
+- **Oracle Recruiting:** the token is the tenant's oraclecloud.com host and its candidate experience site number, separated by a slash: `"iaziqy.fa.ocs.oraclecloud.com/CX_1"`.
+  - Take both from a job link on the firm's careers site: `https://<host>/hcmUI/CandidateExperience/en/sites/<site>/...`.
+  - A tenant's sites are listed at `https://<host>/hcmRestApi/resources/latest/recruitingCESites?onlyData=true`. Use the one whose `StatusCode` is `ORA_ACTIVE`.
+  - A site the tenant doesn't have, or an inactive one, fails the board. The search itself would answer an unknown site number with another site's postings.
+  - The search can count postings it never lists. A shortfall is accepted only when the oldest-first order lists the same postings.
+- **Eightfold, Amazon, Apple, TikTok and ByteDance:** the endpoints are undocumented. Oracle documents its search but marks it for Oracle's internal use. Validate each tenant, category, team, city or location first.
 
 Then check it:
 

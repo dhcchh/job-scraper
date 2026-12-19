@@ -104,6 +104,20 @@ def test_load_boards_accepts_eightfold_pcsx_tokens(tmp_path, token):
     assert [board["token"] for board in load_boards(path)] == [token]
 
 
+@pytest.mark.parametrize(
+    "token",
+    ["iaziqy.fa.ocs.oraclecloud.com/CX_1", "eeho.fa.us2.oraclecloud.com/CX_45001"],
+)
+def test_load_boards_accepts_oracle_recruiting_tokens(tmp_path, token):
+    path = _write(tmp_path, "oracle_recruiting_boards.toml", f'''
+        [[boards]]
+        token = "{token}"
+        firm = "Uber"
+        company_type = "Consumer/Marketplace"
+    ''')
+    assert [board["token"] for board in load_boards(path)] == [token]
+
+
 def test_load_boards_rejects_unknown_fields(tmp_path):
     path = _write(
         tmp_path,
@@ -145,6 +159,13 @@ def test_load_boards_rejects_unknown_fields(tmp_path):
         ("eightfold_pcsx_boards.toml", "paypal/paypal.com/Hong  Kong"),
         ("eightfold_pcsx_boards.toml", "paypal/paypal.com/Singapore/x"),
         ("eightfold_pcsx_boards.toml", "paypal/paypal.com/Singapore, SG"),
+        ("oracle_recruiting_boards.toml", "iaziqy.fa.ocs.oraclecloud.com"),
+        ("oracle_recruiting_boards.toml", "iaziqy.fa.ocs.oraclecloud.com/1"),
+        ("oracle_recruiting_boards.toml", "iaziqy.fa.ocs.oraclecloud.com/cx_1"),
+        ("oracle_recruiting_boards.toml", "iaziqy.fa.ocs.oraclecloud.com/CX_1/x"),
+        ("oracle_recruiting_boards.toml", "jobs.example.com/CX_1"),
+        ("oracle_recruiting_boards.toml", "oraclecloud.com.example.com/CX_1"),
+        ("oracle_recruiting_boards.toml", "https://iaziqy.fa.ocs.oraclecloud.com/CX_1"),
     ],
 )
 def test_load_boards_rejects_malformed_provider_tokens(tmp_path, filename, token):

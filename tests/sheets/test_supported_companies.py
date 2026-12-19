@@ -17,6 +17,7 @@ def _set_boards(
     tiktok=(),
     bytedance=(),
     eightfold_pcsx=(),
+    oracle_recruiting=(),
 ):
     monkeypatch.setattr(supported_companies.config, "GREENHOUSE_BOARDS", list(greenhouse))
     monkeypatch.setattr(supported_companies.config, "LEVER_BOARDS", list(lever))
@@ -29,6 +30,9 @@ def _set_boards(
     monkeypatch.setattr(supported_companies.config, "TIKTOK_BOARDS", list(tiktok))
     monkeypatch.setattr(supported_companies.config, "BYTEDANCE_BOARDS", list(bytedance))
     monkeypatch.setattr(supported_companies.config, "EIGHTFOLD_PCSX_BOARDS", list(eightfold_pcsx))
+    monkeypatch.setattr(
+        supported_companies.config, "ORACLE_RECRUITING_BOARDS", list(oracle_recruiting)
+    )
 
 
 def _board(token, firm, company_type):
