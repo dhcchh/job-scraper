@@ -176,8 +176,9 @@ live writes.
   through its detail API, which this project does not currently request.
 - Supported companies retains existing firms absent from configuration.
   `ONLY_FIRMS` must never reduce that reference tab to the scrape subset.
-- Notifications use newly appended rows. Failures are best effort and have
-  no durable retry queue. A thread ID is optional; a token and destination
+- Notifications use newly appended rows. A transient failure is retried
+  within the run; after that, failures are best effort and have no durable
+  retry queue. A thread ID is optional; a token and destination
   chat ID enable each Telegram feature independently. Telegram errors must
   never include the request URL, which embeds the bot token.
 

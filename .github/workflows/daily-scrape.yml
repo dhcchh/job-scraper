@@ -7,9 +7,10 @@ on:
     paths:
       - "company_toml/*_boards.toml"
   schedule:
-    # A fallback: a cron job outside GitHub starts the daily run at 18:00 UTC
-    # (02:00 Singapore time), because GitHub starts scheduled runs hours late.
-    # This one is 23 minutes later, so the gate job sees that run, and avoids
+    # A fallback: a timer outside GitHub starts the scrape five times a day, at
+    # 00:00, 03:00, 07:00, 11:00 and 15:00 UTC (08:00, 11:00, 15:00, 19:00 and
+    # 23:00 Singapore time), because GitHub starts scheduled runs hours late.
+    # This one follows the day's last run, so the gate job sees it, and avoids
     # the top of the hour, GitHub's busiest time.
     - cron: "23 18 * * *"
   workflow_dispatch:

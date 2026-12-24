@@ -247,8 +247,8 @@ Removing a board leaves its rows and Supported companies entry behind, because n
 | --- | --- | --- |
 | Tests | Push to main, PRs | Validate config, run `pytest` |
 | Validate Changed Boards (PR) | PR touching board TOML | Fetch changed entries |
-| Board Health Check | Sundays 12:00 UTC, manual | Fetch every board |
-| Daily Scrape (Append) | Board TOML push to main, 18:00 UTC daily from an outside cron job, manual | Scrape, notify, audit |
+| Board Health Check | Sundays 17:00 UTC, manual | Fetch every board |
+| Daily Scrape (Append) | Board TOML push to main, five times a day from an outside timer, manual | Scrape, notify, audit |
 | Backfill (Refresh Existing Rows) | Manual | Refresh in place, audit |
 | Full Refresh (Rebuild) | Manual | Refresh and reroute, audit |
 | Sync Supported Companies | Manual | Sync firms, announce additions |
@@ -256,8 +256,10 @@ Removing a board leaves its rows and Supported companies entry behind, because n
 
 Daily Scrape:
 
-- 18:00 UTC is 02:00 Singapore time the next day.
-- A cron job outside GitHub starts it then, because GitHub starts scheduled runs hours late. See [Starting the daily run on time](#starting-the-daily-run-on-time).
+- It runs at 08:00, 11:00, 15:00, 19:00 and 23:00 Singapore time (00:00, 03:00, 07:00, 11:00 and 15:00 UTC).
+  - Most Singapore and Hong Kong roles are posted between 09:00 and 21:00 Singapore time, so a typical one is picked up within two hours.
+  - Each run sends only what is new since the last one, and sends no digest when nothing is.
+- A timer outside GitHub starts it, because GitHub starts scheduled runs hours late. See [Starting the scrape on time](#starting-the-scrape-on-time).
 - GitHub's own schedule, at 18:23 UTC, is the fallback. It skips itself if a manual or outside-started run began in the last 20 hours.
 - On a TOML push it fetches only added or modified firms. A removal-only push scrapes nothing.
 - A manual run takes `force_prune_firms`.
@@ -274,7 +276,7 @@ The audit:
 - Treats blank metadata and cross-tab duplicates as advisory.
 - Repairs nothing.
 
-### Starting the daily run on time
+### Starting the scrape on time
 
 GitHub has started the scheduled run 2 to 23 hours late. A cron job on any always-on machine starts it on time instead:
 
@@ -289,10 +291,10 @@ GitHub has started the scheduled run 2 to 23 hours late. A cron job on any alway
 3. Check that `date` prints UTC, then add this line with `crontab -e`, replacing `OWNER/REPO`:
 
    ```
-   0 18 * * * curl -fsS -X POST -H @$HOME/.config/job-scraper/auth-header -H "Accept: application/vnd.github+json" -d '{"ref":"main"}' https://api.github.com/repos/OWNER/REPO/actions/workflows/daily-scrape.yml/dispatches >> $HOME/job-scraper-start.log 2>&1 || echo "$(date -u) start failed" >> $HOME/job-scraper-start.log
+   0 0,3,7,11,15 * * * curl -fsS -X POST -H @$HOME/.config/job-scraper/auth-header -H "Accept: application/vnd.github+json" -d '{"ref":"main"}' https://api.github.com/repos/OWNER/REPO/actions/workflows/daily-scrape.yml/dispatches >> $HOME/job-scraper-start.log 2>&1 || echo "$(date -u) start failed" >> $HOME/job-scraper-start.log
    ```
 
-If the token expires or the machine is down, the fallback schedule runs instead, hours late. In the Actions list, a run started by the cron job shows `workflow_dispatch`, and a fallback run shows `schedule`.
+If the token expires or the machine is down, the fallback schedule runs instead, once a day and hours late. In the Actions list, a run started by the cron job shows `workflow_dispatch`, and a fallback run shows `schedule`.
 
 ## Backlog
 

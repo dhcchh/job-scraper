@@ -3,8 +3,9 @@ name: Board Health Check
 # Fetch boards without sheet access; report provider or configuration failures.
 on:
   schedule:
-    # Sundays at 12:00 UTC -- well outside the daily scrape window (18:00 UTC).
-    - cron: "0 12 * * 0"
+    # Sundays at 17:00 UTC: between the day's last scrape (15:00) and the next
+    # (00:00), even when GitHub starts it a few hours late.
+    - cron: "0 17 * * 0"
   workflow_dispatch: {}
 
 jobs:

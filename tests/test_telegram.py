@@ -579,6 +579,7 @@ def test_send_failure_redacts_the_token_from_a_connection_error(monkeypatch):
         )
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
+    monkeypatch.setattr(telegram.time, "sleep", lambda seconds: None)
 
     with pytest.raises(telegram.TelegramError) as caught:
         telegram._send_message("hi", 123, None)
@@ -587,3 +588,94 @@ def test_send_failure_redacts_the_token_from_a_connection_error(monkeypatch):
     assert str(caught.value) == (
         "ConnectionError: Max retries exceeded with url: /bot<token>/sendMessage"
     )
+
+
+def _telegram_response(status, body=b"{}"):
+    import requests
+
+    response = requests.Response()
+    response.status_code = status
+    response.reason = "reason"
+    response._content = body
+    return response
+
+
+def _script_posts(monkeypatch, outcomes):
+    """Answer each post with the next outcome; return the waits between them."""
+    remaining = list(outcomes)
+    waits = []
+
+    def fake_post(url, json, timeout):
+        outcome = remaining.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(telegram.config, "TELEGRAM_BOT_TOKEN", "secret-token")
+    monkeypatch.setattr(telegram.requests, "post", fake_post)
+    monkeypatch.setattr(telegram.time, "sleep", waits.append)
+    return remaining, waits
+
+
+def test_send_retries_a_dropped_connection_without_logging_the_token(monkeypatch, caplog):
+    import requests
+
+    dropped = requests.exceptions.ConnectionError("reset: /botsecret-token/sendMessage")
+    remaining, waits = _script_posts(monkeypatch, [dropped, _telegram_response(200)])
+
+    with caplog.at_level("INFO"):
+        assert telegram.send_chunks("hi", 123, None, label="alerts")
+
+    assert remaining == [] and waits == [2.0]
+    assert "attempt 1/3 failed" in caplog.text
+    assert "secret-token" not in caplog.text
+
+
+def test_send_gives_up_after_three_attempts(monkeypatch):
+    import requests
+
+    outcomes = [
+        requests.exceptions.ReadTimeout("slow"),
+        _telegram_response(502),
+        requests.exceptions.ConnectionError("reset"),
+        _telegram_response(200),
+    ]
+    remaining, waits = _script_posts(monkeypatch, outcomes)
+
+    assert not telegram.send_chunks("hi", 123, None, label="alerts")
+    assert len(remaining) == 1 and waits == [2.0, 4.0]
+
+
+@pytest.mark.parametrize(
+    ("body", "expected_waits"),
+    [
+        (b'{"ok": false, "parameters": {"retry_after": 7}}', [7.0]),
+        (b'{"ok": false}', [2.0]),
+        (b"not json", [2.0]),
+    ],
+)
+def test_send_waits_as_long_as_telegram_asks(monkeypatch, body, expected_waits):
+    remaining, waits = _script_posts(
+        monkeypatch, [_telegram_response(429, body), _telegram_response(200)]
+    )
+
+    telegram._send_message("hi", 123, None)
+
+    assert remaining == [] and waits == expected_waits
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        _telegram_response(400),
+        _telegram_response(403),
+        _telegram_response(429, b'{"parameters": {"retry_after": 3600}}'),
+    ],
+)
+def test_send_does_not_retry_a_rejection_or_a_long_throttle(monkeypatch, response):
+    remaining, waits = _script_posts(monkeypatch, [response, _telegram_response(200)])
+
+    with pytest.raises(telegram.TelegramError):
+        telegram._send_message("hi", 123, None)
+
+    assert len(remaining) == 1 and waits == []

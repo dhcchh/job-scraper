@@ -4,6 +4,7 @@ import argparse
 import html
 import logging
 import sys
+import time
 
 import requests
 
@@ -29,6 +30,11 @@ DIGEST_CATEGORIES: tuple[str, ...] = (
 SG_HK_COUNTRIES = frozenset({"Singapore", "Hong Kong"})
 
 _MAX_MESSAGE_LEN = 3800
+
+_MAX_SEND_ATTEMPTS = 3
+_BACKOFF_SECONDS = 2.0
+# Cap on Telegram's own retry_after, so a long throttle cannot stall a run.
+_MAX_RETRY_AFTER_SECONDS = 60.0
 
 
 def has_sg_hk_office(job: Job) -> bool:
@@ -222,6 +228,11 @@ class TelegramError(RuntimeError):
 
 
 def _send_message(text: str, chat_id: int, thread_id: int | None) -> None:
+    """Send one message, retrying dropped connections, 429s and 5xx errors.
+
+    A connection can drop after Telegram accepted the message, so a retry can
+    send it twice. That is better than losing it: nothing sends it later.
+    """
     url = _SEND_MESSAGE_URL.format(token=config.TELEGRAM_BOT_TOKEN)
     payload = {
         "chat_id": chat_id,
@@ -231,13 +242,44 @@ def _send_message(text: str, chat_id: int, thread_id: int | None) -> None:
     }
     if thread_id is not None:
         payload["message_thread_id"] = thread_id
-    try:
-        response = requests.post(url, json=payload, timeout=15)
-        response.raise_for_status()
-    except requests.RequestException as exc:
-        # requests puts the URL, and so the token, in its messages; drop the
-        # original from the traceback too.
-        raise TelegramError(_describe_failure(exc)) from None
+    for attempt in range(1, _MAX_SEND_ATTEMPTS + 1):
+        try:
+            response = requests.post(url, json=payload, timeout=15)
+            response.raise_for_status()
+            return
+        except requests.RequestException as exc:
+            # requests puts the URL, and so the token, in its messages; drop the
+            # original from the traceback too.
+            failure = _describe_failure(exc)
+            delay = _retry_delay(exc, attempt)
+            if delay is None:
+                raise TelegramError(failure) from None
+        logger.warning(
+            "telegram: attempt %d/%d failed (%s), retrying in %.0fs",
+            attempt,
+            _MAX_SEND_ATTEMPTS,
+            failure,
+            delay,
+        )
+        time.sleep(delay)
+
+
+def _retry_delay(exc: requests.RequestException, attempt: int) -> float | None:
+    """Seconds to wait before the next attempt, or None to give up."""
+    if attempt >= _MAX_SEND_ATTEMPTS:
+        return None
+    backoff = _BACKOFF_SECONDS * 2 ** (attempt - 1)
+    response = exc.response
+    if response is None:
+        transient = isinstance(exc, (requests.ConnectionError, requests.Timeout))
+        return backoff if transient else None
+    if response.status_code == 429:
+        try:
+            wait = float(response.json()["parameters"]["retry_after"])
+        except (ValueError, KeyError, TypeError):
+            return backoff
+        return max(wait, backoff) if wait <= _MAX_RETRY_AFTER_SECONDS else None
+    return backoff if response.status_code >= 500 else None
 
 
 def _describe_failure(exc: requests.RequestException) -> str:

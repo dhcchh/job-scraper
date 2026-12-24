@@ -42,7 +42,7 @@ The scraper reads open postings from company career boards, keeps the roles it c
 
 **Full Refresh is one atomic write.** Separate per-tab writes could lose rows if one failed midway. All rows and grid sizes go in one validated batch; formatting follows. Sheets documents batches as all-or-nothing; not tested live.
 
-**Alerts are best effort.** Nothing records "not yet announced", so a failed send is never retried. Errors omit the request URL, which contains the bot token.
+**Alerts are best effort.** A dropped connection, a 429 or a 5xx is tried up to three times within the run. Nothing records "not yet announced", so a send that still fails is never repeated by a later run. A connection can drop after Telegram accepted the message, so a retry can send it twice; that beats losing it. Errors omit the request URL, which contains the bot token.
 
 ## What happens when things go wrong
 
@@ -59,10 +59,10 @@ The scraper reads open postings from company career boards, keeps the roles it c
 | A title or rule change moves a posting | The old tab's row looks closed and the new tab's key unseen: deleted there, appended as new here, and Telegram can announce it. A posting that becomes noise or fully excluded is deleted and counts toward the guard. Run Full Refresh first: it moves rows, keeps dates, and silently adds newly matching open postings. |
 | Sheet write fails partway | The run stops. Earlier tabs keep their changes; no summary or notification goes out. The next run redoes the rest. Appended but unannounced rows stay silent. Backfill writes tab by tab, so rerun it. |
 | Two writers at once | Actions queues the four sheet writers in one group. Local runs have no lock. Overlap is unsafe: prunes delete by row numbers read earlier, and Full Refresh rewrites whole tabs. From the code; not tested. |
-| GitHub starts the scheduled run hours late | A cron job outside GitHub starts it at 18:00 UTC. GitHub's schedule, 23 minutes later, is the fallback: it skips itself if a manual or outside-started run began in the last 20 hours. If the outside job doesn't fire, the run is late but still happens. A second run on the same day is harmless: it appends only what's new, and holds count days, not runs. |
+| GitHub starts the scheduled run hours late | A timer outside GitHub starts it five times a day. GitHub's schedule, at 18:23 UTC, is the fallback: it skips itself if a manual or outside-started run began in the last 20 hours. If the outside job doesn't fire, the run is late but still happens. A second run on the same day is harmless: it appends only what's new, and holds count days, not runs. |
 | Header or tab mismatch | Each tab must exist and start with the current `FIELDS`, else the run stops before any append or prune (the Supported companies sync may already have run). Extra trailing columns are fine. Push the matching code, or rerun Backfill from a pushed checkout. |
 | Full Refresh fails while formatting | The data is already committed; some tabs may lack date format, frozen header or filter. Rerun. Filter criteria and sort are kept; if unreadable, the update fails instead. |
-| Telegram fails | Logged, never retried, run not failed. A failed chunk skips the rest of its message. A lost company announcement is not repeated: the tab already lists the firm. |
+| Telegram fails | Tried up to three times, then logged, run not failed. A failed chunk skips the rest of its message. A lost company announcement is not repeated: the tab already lists the firm. |
 
 ## Known gap: renaming a firm
 
