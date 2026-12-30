@@ -20,7 +20,6 @@ import gspread
 import requests
 
 from jobscraper import config
-from jobscraper.alerts import _is_data_engineering_title
 from jobscraper.cli import configure_logging
 from jobscraper.enrichment.classify_region import (
     _PAC_AREAS,
@@ -42,8 +41,7 @@ from jobscraper.sheets.writer import get_spreadsheet, get_worksheet
 
 logger = logging.getLogger(__name__)
 
-# The site's name for each category. Data engineering, which the sheet keeps
-# with other roles, is a role of its own there.
+# The site's ID for each category. A job has the role of the tab it's on.
 ROLES = {
     "DS/ML/Algos": "ai",
     "DA/BI": "analysis",
@@ -51,11 +49,10 @@ ROLES = {
     "QT/QR": "quant",
     "SRE/DevOps": "sre",
 }
-DATA_ENGINEERING = "data-engineering"
 
 COLUMNS = (
     "id", "company", "title", "location", "places", "level", "type", "team",
-    "salary", "url", "posted", "found", "role",
+    "salary", "url", "posted", "found", "role", "description",
 )
 
 ASIA_PACIFIC = "Asia-Pacific"
@@ -98,11 +95,10 @@ def read_jobs(spreadsheet: gspread.Spreadsheet) -> dict[str, list[dict]]:
 
 
 def _site_job(row: dict[str, str], url: str, category: str) -> dict:
-    title = _clean(row["title"])
     return {
         "id": row["job_id"],
         "company": row["board"],
-        "title": title,
+        "title": _clean(row["title"]),
         "location": _clean(row["location"]),
         "places": places(row["location"]),
         "level": row["seniority"],
@@ -112,7 +108,9 @@ def _site_job(row: dict[str, str], url: str, category: str) -> dict:
         "url": url if url.startswith(("https://", "http://")) else "",
         "posted": row["first_published"],
         "found": row["scraped_date"],
-        "role": DATA_ENGINEERING if _is_data_engineering_title(title) else ROLES[category],
+        "role": ROLES[category],
+        # Blank unless the firm is in FIRMS_NEEDING_DESCRIPTION.
+        "description": row["description"].strip(),
     }
 
 

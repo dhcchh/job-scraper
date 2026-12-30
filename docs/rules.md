@@ -268,6 +268,14 @@ Lead, Senior, Mid, Junior, Intern, Graduate.
 - Shopee's is the posting's team description, job description and
   requirements.
 
+## Links
+
+- A posting links to the address its board gives, apart from two Greenhouse
+  boards whose links don't show the posting (checked 2026-12-31):
+  - QRT's opens only the application form. It links to QRT's own site.
+  - Squarepoint's opens a list of every opening. It links to Greenhouse's
+    page for the posting.
+
 ## Salary
 
 - Lever and Ashby only.

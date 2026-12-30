@@ -144,6 +144,7 @@ Backfill:
 
 - Clears descriptions of firms not on the allowlist.
 - Blanks salary a live posting no longer has.
+- Updates the link of a posting that is still open.
 - Leaves rows whose posting closed, or whose board failed, as they were.
 
 Full Refresh does the same, then:
@@ -187,7 +188,8 @@ Members search the jobs on a separate, private site. `publish.py` sends it every
 
 - It needs `JOBS_URL`, the site's address, and `JOBS_KEY`, which the site has too. Without both, it does nothing.
 - It only reads the sheet, which stays the only memory of what is open and when it was first seen.
-- It leaves out descriptions, and makes data engineering a role of its own.
+- A job's role there is the tab it's on, and its level is the sheet's `seniority`.
+- It includes the descriptions, which only allowlisted firms have.
 - It sends nothing if a tab is missing or damaged, or if a region has no jobs. The site then keeps its last list.
 - It runs after Daily Scrape, Backfill and Full Refresh, even if some boards failed.
 

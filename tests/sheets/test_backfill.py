@@ -678,6 +678,20 @@ def test_refresh_fills_in_description_for_a_header_that_predates_the_column():
     assert row[header.index("description")] == "Do the thing."
 
 
+def test_refresh_takes_the_link_of_a_posting_that_is_still_open():
+    rows = [_old_row(board="Acme", job_id=job_id, url=f"https://old/{job_id}") for job_id in ("1", "2")]
+    worksheet = _FakeWorksheet([_OLD_HEADER, *rows])
+
+    backfill.refresh_worksheet(
+        worksheet,
+        overrides={("Acme", "1"): _job_stub("Acme", "1", "Remote")},
+    )
+
+    header, *updated = worksheet.updated_with
+    links = [row[header.index("url")] for row in updated]
+    assert links == ['=HYPERLINK("https://x", "Apply")', '=HYPERLINK("https://old/2", "Apply")']
+
+
 def test_refresh_leaves_description_unchanged_when_no_override_for_that_row():
     # Already-migrated row (has real description text) whose posting has
     # since closed -- no override available, so it must not be blanked.

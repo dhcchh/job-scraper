@@ -22,7 +22,6 @@ def _row(job_id="1", **kwargs):
         "board": "Acme", "job_id": job_id, "title": "Backend Engineer", "location": "Singapore",
         "seniority": "Unspecified", "company_type": "Fintech", "department": "Payments",
         "url": hyperlink_formula(f"https://example.com/{job_id}"), "scraped_date": "2026-12-19",
-        "description": "Never sent",
     }
     return [(values | kwargs)[field] for field in FIELDS]
 
@@ -67,16 +66,21 @@ def test_reads_every_tab_and_the_address_behind_each_link():
         "id": "7", "company": "Acme", "title": "Backend Engineer", "location": "Singapore",
         "places": ["Singapore"], "level": "Unspecified", "type": "Fintech", "team": "Payments",
         "salary": "S$1", "url": "https://example.com/7", "posted": "2026-12-01",
-        "found": "2026-12-19", "role": "software",
+        "found": "2026-12-19", "role": "software", "description": "",
     }
     assert set(job) == set(publish.COLUMNS)
 
 
-def test_data_engineering_is_a_role_of_its_own_on_any_tab():
-    assert _read(_row(title="Senior Data Engineer"))[0]["role"] == "data-engineering"
-    [job] = _read(_row(title="ML Data Engineer"), tab="DS/ML/Algos - RoW")
-    assert job["role"] == "data-engineering"
-    assert _read(_row(title="Data Center Engineer"))[0]["role"] == "software"
+def test_a_job_has_the_role_of_its_tab_whatever_its_title():
+    [job] = _read(_row(title="Senior Data Engineer"))
+    assert job["role"] == "software"
+    [job] = _read(_row(title="Senior Data Engineer"), tab="DS/ML/Algos - RoW")
+    assert job["role"] == "ai"
+
+
+def test_sends_the_description_of_a_firm_that_has_one():
+    [job] = _read(_row(board="QRT", description="What you'll do\n- Build R&D tools\n"))
+    assert job["description"] == "What you'll do\n- Build R&D tools"
 
 
 def test_cleans_text_and_drops_links_that_are_not_to_a_web_page():
@@ -144,18 +148,16 @@ def site(monkeypatch):
     return fake
 
 
-def test_sends_both_lists_compressed_and_without_descriptions(site):
+def test_sends_both_lists_compressed(site):
     publish.publish()
     assert [url for url, _ in site.requests] == ["https://site.test/api/jobs/pac", "https://site.test/api/jobs/row"]
     _, sent = site.requests[0]
     assert sent["params"] == {"jobs": 5}
     assert sent["headers"] == {"Authorization": "Bearer secret-key", "Content-Type": "application/gzip"}
-    text = gzip.decompress(sent["data"]).decode()
-    body = json.loads(text)
+    body = json.loads(gzip.decompress(sent["data"]))
     assert body["columns"] == list(publish.COLUMNS)
     assert len(body["rows"]) == 5 and all(len(row) == len(publish.COLUMNS) for row in body["rows"])
     assert datetime.datetime.fromisoformat(body["updated"]).tzinfo is not None
-    assert "Never sent" not in text
 
 
 def test_does_nothing_until_it_is_set_up(site, monkeypatch):

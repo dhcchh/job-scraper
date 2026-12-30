@@ -93,6 +93,19 @@ def test_fetch_greenhouse_jobs_populates_description_only_for_a_firm_needing_it(
     assert not_needed.description == ""  # not in FIRMS_NEEDING_DESCRIPTION
 
 
+def test_links_to_the_posting_where_the_board_does_not(monkeypatch):
+    monkeypatch.setattr(http._session, "get", lambda *a, **k: FakeResponse(_SAMPLE_RESPONSE))
+
+    def link(token):
+        return client.fetch_greenhouse_jobs(token, "Firm", "Prop Trading/Hedge Fund")[0].url
+
+    assert link("acme") == "https://boards.greenhouse.io/acme/jobs/12345"
+    assert link("quberesearchandtechnologies") == "https://www.qube-rt.com/careers/job?gh_jid=12345"
+    assert link("squarepointcapital") == (
+        "https://job-boards.greenhouse.io/embed/job_app?for=squarepointcapital&token=12345"
+    )
+
+
 def test_fetch_greenhouse_jobs_rejects_a_job_missing_id(monkeypatch):
     # A malformed record with no id at all must not cost the whole board's
     # otherwise-good postings for the day -- main.py treats any exception

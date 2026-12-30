@@ -175,7 +175,8 @@ def _recompute_row_values(
     values["first_published"] = normalize_date(values["first_published"])
     values["updated_at"] = normalize_date(values["updated_at"])
     values["scraped_date"] = normalize_date(values["scraped_date"])
-    values["url"] = hyperlink_formula(_extract_url(url_cell))
+    url = fresh.url if fresh is not None and fresh.url else _extract_url(url_cell)
+    values["url"] = hyperlink_formula(url)
 
     return values
 
