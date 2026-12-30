@@ -56,7 +56,7 @@ def _patch_sheet_functions(monkeypatch, prune_calls, append_calls=None):
     # No-op by default. A test that wants to inspect
     # what main.run() passed send_digest overrides this itself, after
     # calling _patch_sheet_functions.
-    monkeypatch.setattr(main, "send_digest", lambda new_jobs, spreadsheet_url: None)
+    monkeypatch.setattr(main, "send_digest", lambda new_jobs, tracker_url: None)
     monkeypatch.setattr(main, "send_alerts", lambda jobs, spreadsheet_url: None)
     # No holds tab by default, so every hold is on its first day. A test of
     # holds across runs replaces both.
@@ -832,7 +832,7 @@ def test_run_sends_telegram_digest_with_newly_appended_pac_jobs(monkeypatch):
     monkeypatch.setattr(
         main,
         "send_digest",
-        lambda new_jobs, spreadsheet_url: digest_calls.append(new_jobs),
+        lambda new_jobs, tracker_url: digest_calls.append(new_jobs),
     )
 
     main.run()
@@ -895,7 +895,7 @@ def test_run_excludes_deliberately_excluded_countries_from_pac_digest(monkeypatc
     monkeypatch.setattr(
         main,
         "send_digest",
-        lambda new_jobs, spreadsheet_url: digest_calls.append(new_jobs),
+        lambda new_jobs, tracker_url: digest_calls.append(new_jobs),
     )
 
     main.run()
@@ -931,7 +931,7 @@ def test_run_sends_telegram_digest_even_on_partial_failure(monkeypatch):
     monkeypatch.setattr(
         main,
         "send_digest",
-        lambda new_jobs, spreadsheet_url: digest_calls.append(new_jobs),
+        lambda new_jobs, tracker_url: digest_calls.append(new_jobs),
     )
 
     with pytest.raises(RuntimeError, match="BadCo"):

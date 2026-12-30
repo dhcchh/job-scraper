@@ -147,7 +147,7 @@ def sync_and_announce(spreadsheet: gspread.Spreadsheet) -> None:
     """Sync supported firms, then announce new additions."""
     send_new_companies(
         sync_supported_companies(spreadsheet),
-        spreadsheet_url=spreadsheet.url,
+        tracker_url=config.tracker_url(spreadsheet.url),
         total_firms=len(config.company_type_by_firm()),
     )
 

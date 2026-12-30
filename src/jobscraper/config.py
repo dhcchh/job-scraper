@@ -82,6 +82,17 @@ TELEGRAM_COMPANIES_THREAD_ID: int | None = _optional_int("TELEGRAM_COMPANIES_THR
 TELEGRAM_DM_CHAT_ID: int | None = _optional_int("TELEGRAM_DM_CHAT_ID")
 
 
+# The practice site that shows the jobs to members (publish.py), and the key
+# that lets this project send them.
+JOBS_URL: str = os.environ.get("JOBS_URL", "").rstrip("/")
+JOBS_KEY: str = os.environ.get("JOBS_KEY", "")
+
+
+def tracker_url(sheet_url: str) -> str:
+    """Where members look through the jobs: the site, or the sheet without one."""
+    return f"{JOBS_URL}/jobs" if JOBS_URL else sheet_url
+
+
 def _optional_set(name: str) -> frozenset[str]:
     """Read an optional comma-separated list, ignoring blank entries."""
     items = os.environ.get(name, "").split(",")

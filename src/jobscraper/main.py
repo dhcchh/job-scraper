@@ -204,7 +204,7 @@ def run() -> None:
             category: newly_appended_by_tab.get(tab_name(category, "PAC"), [])
             for category in DIGEST_CATEGORIES
         },
-        spreadsheet_url=spreadsheet.url,
+        tracker_url=config.tracker_url(spreadsheet.url),
     )
     # SG/HK are PAC, and a data-engineering title can land on any category's
     # tab (DS/ML/Algos wins "ML Data Engineer"), so every new PAC row is checked.

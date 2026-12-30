@@ -28,11 +28,24 @@ jobs:
         run: uv run pytest
 
       - name: Run full refresh
+        id: write
         env:
           GOOGLE_SHEET_TITLE: ${{ secrets.GOOGLE_SHEET_TITLE }}
           GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
         run: uv run python -m jobscraper.sheets.full_refresh
+
+      # Also when boards failed: the sheet is still right, and the scraper ends
+      # with an error if even one did. Not when nothing was written.
+      - name: Publish jobs to the practice site
+        if: ${{ !cancelled() && steps.write.outcome != 'skipped' }}
+        env:
+          GOOGLE_SHEET_TITLE: ${{ secrets.GOOGLE_SHEET_TITLE }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          JOBS_URL: ${{ secrets.JOBS_URL }}
+          JOBS_KEY: ${{ secrets.JOBS_KEY }}
+        run: uv run python -m jobscraper.publish
 
       - name: Audit sheet data quality
         if: ${{ !cancelled() }}

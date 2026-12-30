@@ -43,7 +43,7 @@ def has_sg_hk_office(job: Job) -> bool:
 
 
 def build_digest_text(
-    new_jobs_by_category: dict[str, list[Job]], spreadsheet_url: str
+    new_jobs_by_category: dict[str, list[Job]], tracker_url: str
 ) -> str | None:
     """List new SG/HK postings by category, or return None when there are none."""
     category_blocks = []
@@ -66,8 +66,8 @@ def build_digest_text(
     header = f"\U0001f4e6 {total} new SG/HK role(s)"
     footer = (
         "Older roles are in the "
-        f'<a href="{_escape(spreadsheet_url, quote=True)}">job tracker</a>, '
-        "unlocked with points."
+        f'<a href="{_escape(tracker_url, quote=True)}">job tracker</a>, '
+        "open to every member of the group."
     )
     return "\n\n".join([header, *category_blocks, footer])
 
@@ -128,13 +128,13 @@ def _chunk(text: str, limit: int | None = None) -> list[str]:
     return chunks
 
 
-def send_digest(new_jobs_by_category: dict[str, list[Job]], spreadsheet_url: str) -> None:
+def send_digest(new_jobs_by_category: dict[str, list[Job]], tracker_url: str) -> None:
     """Build and best-effort send the configured job digest."""
     if not config.TELEGRAM_BOT_TOKEN or not config.TELEGRAM_CHAT_ID:
         logger.debug("telegram digest: not configured, skipping")
         return
 
-    text = build_digest_text(new_jobs_by_category, spreadsheet_url)
+    text = build_digest_text(new_jobs_by_category, tracker_url)
     if text is None:
         logger.info("telegram digest: nothing new to report, skipping")
         return
@@ -147,16 +147,16 @@ def send_digest(new_jobs_by_category: dict[str, list[Job]], spreadsheet_url: str
 _TRACKER_EXPLAINER = (
     "<b>What's the job tracker?</b>\n"
     "Open roles at {total_firms} top-paying quant firms, big tech and leading "
-    "startups, in one sheet, refreshed daily."
+    "startups, in one searchable list, refreshed daily."
 )
 _TRACKER_PITCH = (
-    "\U0001f3c6 Reach <b>30,000 points</b> to unlock it: a huge edge for "
-    "high-paying roles."
+    "\U0001f3c6 It's <b>open to every member</b> of the group: sign in with "
+    "Telegram."
 )
 
 
 def build_new_companies_text(
-    new_firms: dict[str, str], spreadsheet_url: str, total_firms: int
+    new_firms: dict[str, str], tracker_url: str, total_firms: int
 ) -> str | None:
     """Build the new-company announcement, or return None when empty."""
     if not new_firms:
@@ -174,23 +174,20 @@ def build_new_companies_text(
     count = len(new_firms)
     noun = "company" if count == 1 else "companies"
     header = f"\U0001f195 {count} new {noun} added to the job tracker"
-    link = (
-        "Already unlocked? "
-        f'<a href="{_escape(spreadsheet_url, quote=True)}">See their open roles</a>'
-    )
+    link = f'<a href="{_escape(tracker_url, quote=True)}">See their open roles</a>'
     explainer = _TRACKER_EXPLAINER.format(total_firms=total_firms)
     return "\n\n".join([header, *type_blocks, explainer, _TRACKER_PITCH, link])
 
 
 def send_new_companies(
-    new_firms: dict[str, str], spreadsheet_url: str, total_firms: int
+    new_firms: dict[str, str], tracker_url: str, total_firms: int
 ) -> None:
     """Best-effort announce newly added firms."""
     if not config.TELEGRAM_BOT_TOKEN or not config.TELEGRAM_COMPANIES_CHAT_ID:
         logger.debug("telegram new companies: not configured, skipping")
         return
 
-    text = build_new_companies_text(new_firms, spreadsheet_url, total_firms)
+    text = build_new_companies_text(new_firms, tracker_url, total_firms)
     if text is None:
         logger.info("telegram new companies: no new firms, skipping")
         return

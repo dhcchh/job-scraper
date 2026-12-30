@@ -98,6 +98,7 @@ jobs:
       # A TOML push that only removed entries selects no firms. Skip the
       # scrape rather than reading the empty ONLY_FIRMS as "every board".
       - name: Run scraper
+        id: write
         if: github.event_name != 'push' || steps.changed_boards.outputs.firms != ''
         env:
           GOOGLE_SHEET_TITLE: ${{ secrets.GOOGLE_SHEET_TITLE }}
@@ -109,6 +110,8 @@ jobs:
           TELEGRAM_THREAD_ID: ${{ secrets.TELEGRAM_THREAD_ID }}
           TELEGRAM_COMPANIES_CHAT_ID: ${{ secrets.TELEGRAM_COMPANIES_CHAT_ID }}
           TELEGRAM_COMPANIES_THREAD_ID: ${{ secrets.TELEGRAM_COMPANIES_THREAD_ID }}
+          # Digest and announcement links go to the site when this is set.
+          JOBS_URL: ${{ secrets.JOBS_URL }}
           # Optional per-role DMs of new SG/HK data-engineering postings (alerts.py).
           TELEGRAM_DM_CHAT_ID: ${{ secrets.TELEGRAM_DM_CHAT_ID }}
           # Empty on schedule/push runs, which have no inputs.
@@ -117,6 +120,18 @@ jobs:
           # workflow_dispatch so the full board list runs as normal.
           ONLY_FIRMS: ${{ steps.changed_boards.outputs.firms }}
         run: uv run python -m jobscraper.main
+
+      # Also when boards failed: the sheet is still right, and the scraper ends
+      # with an error if even one did. Not when nothing was written.
+      - name: Publish jobs to the practice site
+        if: ${{ !cancelled() && steps.write.outcome != 'skipped' }}
+        env:
+          GOOGLE_SHEET_TITLE: ${{ secrets.GOOGLE_SHEET_TITLE }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          JOBS_URL: ${{ secrets.JOBS_URL }}
+          JOBS_KEY: ${{ secrets.JOBS_KEY }}
+        run: uv run python -m jobscraper.publish
 
       - name: No changed boards detected
         if: github.event_name == 'push' && steps.changed_boards.outputs.firms == ''

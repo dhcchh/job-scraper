@@ -16,6 +16,8 @@ os.environ.update({
     "TELEGRAM_COMPANIES_CHAT_ID": "",
     "TELEGRAM_COMPANIES_THREAD_ID": "",
     "TELEGRAM_DM_CHAT_ID": "",
+    "JOBS_URL": "",
+    "JOBS_KEY": "",
     "ONLY_FIRMS": "",
     "FORCE_PRUNE_FIRMS": "",
 })

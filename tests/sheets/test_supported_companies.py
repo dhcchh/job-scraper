@@ -339,8 +339,8 @@ def test_sync_and_announce_counts_every_configured_firm_at_send_time(monkeypatch
     monkeypatch.setattr(
         supported_companies,
         "send_new_companies",
-        lambda new_firms, spreadsheet_url, total_firms: calls.append(
-            (new_firms, spreadsheet_url, total_firms)
+        lambda new_firms, tracker_url, total_firms: calls.append(
+            (new_firms, tracker_url, total_firms)
         ),
     )
 

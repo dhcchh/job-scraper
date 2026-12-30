@@ -2,7 +2,7 @@
 
 Collects open postings from company career boards into a Google Sheet, filed by role and region, with optional Telegram alerts. The sheet is its only memory.
 
-Each run: fetch → validate → classify → append/prune → notify.
+Each run: fetch → validate → classify → append/prune → notify → publish.
 
 - Why it works this way, and what happens on failure: [blog.md](blog.md)
 - How roles, regions and locations are decided: [docs/rules.md](docs/rules.md)
@@ -29,7 +29,7 @@ Each posting is one row on a tab named `"{category} - {region}"`, such as `SWE/D
 | `source` | Greenhouse | The provider |
 | `description` | | Only for allowlisted firms |
 
-A Telegram digest of new Singapore and Hong Kong roles looks like this. Each title links to its posting, and the last line links to the sheet:
+A Telegram digest of new Singapore and Hong Kong roles looks like this. Each title links to its posting, and the last line links to the practice site, or to the sheet without one:
 
 ```text
 📦 3 new SG/HK role(s)
@@ -39,7 +39,7 @@ Example · Data Engineer (Singapore)
 Example · Backend Engineer (Singapore)
 Other Firm · Software Engineer (Hong Kong | Tokyo, Japan)
 
-Older roles are in the job tracker, unlocked with points.
+Older roles are in the job tracker, open to every member of the group.
 ```
 
 ## Terms
@@ -113,6 +113,7 @@ uv run python -m jobscraper.sheets.backfill             # refresh rows in place
 uv run python -m jobscraper.sheets.full_refresh         # refresh and move rows between tabs
 uv run python -m jobscraper.sheets.supported_companies  # sync firms, announce
 uv run python -m jobscraper.sheets.audit                # read-only sheet audit
+uv run python -m jobscraper.publish                     # send the jobs to the practice site; reads the sheet only
 uv run python -m jobscraper.telegram --check            # test Telegram destinations
 uv run python -m jobscraper.alerts --check              # test the DM, plus one live sample
 ```
@@ -179,6 +180,16 @@ For the DM:
 - The recipient must press Start on the bot first.
 - Each message has an apply link, plus a description only for an allowlisted firm.
 - At most 15 go out per run, then an overflow notice.
+
+## Practice site
+
+Members search the jobs on a separate, private site. `publish.py` sends it every job on the ten tabs, as one compressed list for each region.
+
+- It needs `JOBS_URL`, the site's address, and `JOBS_KEY`, which the site has too. Without both, it does nothing.
+- It only reads the sheet, which stays the only memory of what is open and when it was first seen.
+- It leaves out descriptions, and makes data engineering a role of its own.
+- It sends nothing if a tab is missing or damaged, or if a region has no jobs. The site then keeps its last list.
+- It runs after Daily Scrape, Backfill and Full Refresh, even if some boards failed.
 
 ## Adding or changing a board
 
@@ -313,8 +324,4 @@ If the token expires or the machine is down, the fallback schedule runs instead,
   - An outage after it's added fails its board, and the daily run with it, until the host recovers.
 - A lock shared by local and Actions writers.
 - Numeric seniority such as Engineer II.
-- A searchable, mobile-friendly site on the Hetzner server, replacing the sheet:
-  - Sign-in, approved users, and revocable access on pages and data.
-  - First-seen dates kept, and no duplicate alerts.
-  - Needs a database, scheduling, HTTPS and backups.
 - Limits: Sheets quotas, full-tab reads, provider rate limits and the cell cap bound scale. No capacity is measured.

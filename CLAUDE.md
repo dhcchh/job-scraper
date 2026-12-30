@@ -12,6 +12,7 @@ uv run python -m jobscraper.sheets.backfill
 uv run python -m jobscraper.sheets.full_refresh
 uv run python -m jobscraper.sheets.supported_companies
 uv run python -m jobscraper.sheets.audit
+uv run python -m jobscraper.publish
 ```
 
 See [README.md](README.md) for setup, configuration and workflow behavior.
@@ -67,6 +68,7 @@ live writes.
 - `sheets/supported_companies.py`: additive firm reference and announcements.
 - `sheets/audit.py`, `quality.py`, `coverage.py`: structural checks and gaps.
 - `telegram.py`, `alerts.py`: optional digest, announcements and operator DMs.
+- `publish.py`: the sheet's jobs, sent to the practice site that members use.
 - `changed_boards.py`: parsed TOML comparisons for CI selection.
 
 ## Invariants
@@ -176,6 +178,10 @@ live writes.
   through its detail API, which this project does not currently request.
 - Supported companies retains existing firms absent from configuration.
   `ONLY_FIRMS` must never reduce that reference tab to the scrape subset.
+- `publish.py` never writes to the sheet, and the site finds its columns by
+  name: adding one is safe, removing or renaming one breaks the site's Jobs
+  page. A new role category, seniority level or PAC country also needs adding
+  to the site's `shared/jobs.ts`.
 - Notifications use newly appended rows. A transient failure is retried
   within the run; after that, failures are best effort and have no durable
   retry queue. A thread ID is optional; a token and destination

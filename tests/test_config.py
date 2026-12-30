@@ -2,6 +2,7 @@
 
 import pytest
 
+from jobscraper import config
 from jobscraper.config import _optional_int, _optional_set
 
 
@@ -40,3 +41,10 @@ def test_missing_sheet_credentials_fail_only_when_opening_a_sheet(monkeypatch):
     monkeypatch.setattr(config, "GOOGLE_SERVICE_ACCOUNT_JSON", "")
     with pytest.raises(ValueError, match="Missing required sheet settings"):
         writer.get_spreadsheet()
+
+
+def test_members_are_sent_to_the_site_once_there_is_one(monkeypatch):
+    monkeypatch.setattr(config, "JOBS_URL", "")
+    assert config.tracker_url("https://sheet.test") == "https://sheet.test"
+    monkeypatch.setattr(config, "JOBS_URL", "https://site.test")
+    assert config.tracker_url("https://sheet.test") == "https://site.test/jobs"

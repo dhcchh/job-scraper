@@ -233,7 +233,7 @@ def test_send_digest_noop_when_not_configured(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fail)
     telegram.send_digest(
-        {"DA/BI": [_job("Data Analyst")]}, spreadsheet_url=_SHEET_URL
+        {"DA/BI": [_job("Data Analyst")]}, tracker_url=_SHEET_URL
     )  # must not raise
 
 
@@ -245,7 +245,7 @@ def test_send_digest_noop_when_nothing_new(monkeypatch):
         raise AssertionError("must not call requests.post with nothing new")
 
     monkeypatch.setattr(telegram.requests, "post", fail)
-    telegram.send_digest({"DA/BI": []}, spreadsheet_url=_SHEET_URL)  # must not raise
+    telegram.send_digest({"DA/BI": []}, tracker_url=_SHEET_URL)  # must not raise
 
 
 def test_send_digest_posts_with_chat_and_thread_and_html_parse_mode(monkeypatch):
@@ -265,7 +265,7 @@ def test_send_digest_posts_with_chat_and_thread_and_html_parse_mode(monkeypatch)
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_digest({"DA/BI": [_job("Data Analyst")]}, spreadsheet_url=_SHEET_URL)
+    telegram.send_digest({"DA/BI": [_job("Data Analyst")]}, tracker_url=_SHEET_URL)
 
     assert len(calls) == 1
     url, payload, timeout = calls[0]
@@ -294,7 +294,7 @@ def test_send_digest_omits_thread_id_when_unset(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_digest({"DA/BI": [_job("Data Analyst")]}, spreadsheet_url=_SHEET_URL)
+    telegram.send_digest({"DA/BI": [_job("Data Analyst")]}, tracker_url=_SHEET_URL)
 
     assert "message_thread_id" not in calls[0]
 
@@ -309,7 +309,7 @@ def test_send_digest_swallows_a_send_failure(monkeypatch):
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
     telegram.send_digest(
-        {"DA/BI": [_job("Data Analyst")]}, spreadsheet_url=_SHEET_URL
+        {"DA/BI": [_job("Data Analyst")]}, tracker_url=_SHEET_URL
     )  # must not raise
 
 
@@ -332,7 +332,7 @@ def test_send_digest_sends_multiple_messages_when_over_the_limit(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_digest({"DA/BI": many_jobs}, spreadsheet_url=_SHEET_URL)
+    telegram.send_digest({"DA/BI": many_jobs}, tracker_url=_SHEET_URL)
 
     assert len(calls) > 1
     for text in calls:
@@ -354,7 +354,7 @@ def test_send_digest_stops_after_a_failed_chunk(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_digest({"DA/BI": many_jobs}, spreadsheet_url=_SHEET_URL)  # must not raise
+    telegram.send_digest({"DA/BI": many_jobs}, tracker_url=_SHEET_URL)  # must not raise
 
     assert len(calls) == 1  # stopped after the first failure, no retry storm
 
@@ -459,7 +459,7 @@ def test_build_new_companies_text_groups_firms_under_sorted_company_type_headers
         "<b>Fintech</b>\nAdyen\nVisa\n\n"
         f"{telegram._TRACKER_EXPLAINER.format(total_firms=90)}\n\n"
         f"{telegram._TRACKER_PITCH}\n\n"
-        f'Already unlocked? <a href="{_SHEET_URL}">See their open roles</a>'
+        f'<a href="{_SHEET_URL}">See their open roles</a>'
     )
 
 
@@ -467,8 +467,8 @@ def test_build_new_companies_text_explains_the_tracker_and_how_to_get_access():
     text = telegram.build_new_companies_text({"Visa": "Fintech"}, _SHEET_URL, 91)
     assert "What's the job tracker?" in text
     assert "at 91 top-paying quant firms" in text
-    assert "30,000 points" in text
-    assert "unlock" in text
+    assert "open to every member" in text
+    assert "points" not in text
 
 
 def test_build_new_companies_text_uses_the_singular_for_one_firm():
@@ -494,7 +494,7 @@ def test_send_new_companies_noop_without_its_own_chat_even_if_the_digest_is_set(
         raise AssertionError("must not call requests.post when unconfigured")
 
     monkeypatch.setattr(telegram.requests, "post", fail)
-    telegram.send_new_companies({"Visa": "Fintech"}, spreadsheet_url=_SHEET_URL, total_firms=90)
+    telegram.send_new_companies({"Visa": "Fintech"}, tracker_url=_SHEET_URL, total_firms=90)
 
 
 def test_send_new_companies_noop_when_no_firm_was_added(monkeypatch):
@@ -505,7 +505,7 @@ def test_send_new_companies_noop_when_no_firm_was_added(monkeypatch):
         raise AssertionError("must not call requests.post with nothing new")
 
     monkeypatch.setattr(telegram.requests, "post", fail)
-    telegram.send_new_companies({}, spreadsheet_url=_SHEET_URL, total_firms=90)
+    telegram.send_new_companies({}, tracker_url=_SHEET_URL, total_firms=90)
 
 
 def test_send_new_companies_posts_to_its_own_chat_and_thread(monkeypatch):
@@ -527,7 +527,7 @@ def test_send_new_companies_posts_to_its_own_chat_and_thread(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_new_companies({"Visa": "Fintech"}, spreadsheet_url=_SHEET_URL, total_firms=90)
+    telegram.send_new_companies({"Visa": "Fintech"}, tracker_url=_SHEET_URL, total_firms=90)
 
     ((url, payload),) = calls
     assert url == "https://api.telegram.org/botsecret-token/sendMessage"
@@ -546,7 +546,7 @@ def test_send_new_companies_swallows_a_send_failure(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_new_companies({"Visa": "Fintech"}, spreadsheet_url=_SHEET_URL, total_firms=90)  # must not raise
+    telegram.send_new_companies({"Visa": "Fintech"}, tracker_url=_SHEET_URL, total_firms=90)  # must not raise
 
 
 def test_send_failure_reports_telegrams_description_without_the_token(monkeypatch):
