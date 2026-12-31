@@ -8,12 +8,7 @@ uv run pytest
 uv run jobscraper-validate-boards
 uv run python -m jobscraper.board_health
 uv run python -m jobscraper.main
-uv run python -m jobscraper.sheets.backfill
-uv run python -m jobscraper.sheets.full_refresh
-uv run python -m jobscraper.sheets.supported_companies
-uv run python -m jobscraper.sheets.audit
 uv run python -m jobscraper.publish
-uv run python -m jobscraper.store.sheet compare
 ```
 
 See [README.md](README.md) for setup, configuration and workflow behavior.
@@ -23,34 +18,29 @@ keyword list, country set or location rule.
 
 ## Production writes
 
-Before running a local command against the production sheet, confirm the
-checkout is clean, committed and pushed to `origin/main`. Check `git status`
-and `git log origin/main..HEAD` using a current remote reference. Local
-schema migrations must use the same code as scheduled production runs.
-The same goes for the database: a local run with `JOBS_URL` and `JOBS_KEY`
-set writes to it.
-GitHub Actions dispatches can select another ref; use `main` for production.
+`JOBS_URL` and `JOBS_KEY` decide which database a run changes. With the live
+site's values, `main.py` changes the live jobs and `publish.py` the live lists.
 
-The four sheet-writing workflows share `sheet-write` concurrency. Local
-runs have no shared lock; do not overlap them with another writer.
-
-After deploying changes to descriptions, their allowlist, schema or
-formatting, run Full Refresh to update existing rows. After seniority-only
-changes, Backfill is sufficient. For category or region changes, run Full
-Refresh before the next daily scrape to preserve first-seen dates and avoid
-notifications for moved rows and for open postings the change newly
-matches, which Full Refresh adds silently. The database needs no refresh:
-every scrape updates its jobs. Repository tests do not require
-live writes.
+- Before a local run with them, confirm the checkout is clean, committed and
+  pushed to `origin/main`. Check `git status` and `git log origin/main..HEAD`
+  using a current remote reference.
+- GitHub Actions dispatches can select another ref; use `main` for production.
+- Actions runs share the `job-store` concurrency group. Local runs have no
+  shared lock; do not overlap them with another run.
+- Every scrape applies today's rules to every open posting, so a rule change
+  needs no refresh. If it lets in jobs that have been open for a while, run
+  Daily Scrape with `quiet` before the next scheduled one, or they are all
+  announced in Telegram.
+- Repository tests do not require live writes.
 
 ## Code map
 
 - `board_config.py`: environment-independent TOML loading and static checks.
 - `config.py`: application settings, validated boards, provider names and
-  labels. Sheet credentials are required when opening a sheet, not at import
-  time.
+  labels. The site's settings are required by the commands that use it, not
+  at import time.
 - `validate_boards.py`: static configuration and optional live endpoint checks.
-- `board_health.py`: fetches every board without opening the sheet.
+- `board_health.py`: fetches every board and saves nothing.
 - `job_boards/fetchers.py`: shared provider registry and per-board invocation.
 - `job_boards/common/`: helpers shared by every client.
   - `http.py`: the shared session, retries and response validation.
@@ -59,49 +49,33 @@ live writes.
     the description allowlist. `jobs_from` tags a whole board, then drops the
     descriptions.
 - `job_boards/*/client.py`: provider payloads to `Job` objects.
-- `models.py`: `Job`, `FIELDS`, date/text handling and URL formulas.
+- `models.py`: `Job`, and date and text handling.
 - `enrichment/`: role, seniority, region and office normalization, and the
   job tags that members see ([docs/tagging.md](docs/tagging.md)). Role
-  categories only sort the sheet, and tell tags what kind of job it is.
-- `routing.py`: the managed job tabs and the one rule that puts a job on a
-  tab, shared by the scrape, Full Refresh, Backfill and the audit.
+  categories only decide what is tracked, and tell tags what kind of job it is.
 - `cli.py`: logging setup and the Actions step summary for entry points.
-- `main.py`: fetch, classify, guard, append, prune, summarize and notify.
-- `sheets/writer.py`: sheet access, schema checks, filters and prune planning.
-- `sheets/prune_holds.py`: prune holds remembered across runs, and their
-  automatic release.
-- `sheets/backfill.py`: shared row recomputation and in-place refresh.
-- `sheets/full_refresh.py`: atomic data replacement and rerouting across tabs.
-- `sheets/supported_companies.py`: additive firm reference and announcements.
-- `sheets/audit.py`, `quality.py`, `coverage.py`: structural checks and gaps.
+- `main.py`: one run: read, fetch, classify, save, summarize, publish, notify.
+- `coverage.py`: offices and titles the rules don't know, for the summary.
 - `telegram.py`, `alerts.py`: optional digest, announcements and operator DMs.
-- `publish.py`: the database's jobs, sent to the practice site that members
-  use. `main.py` calls it once the database is updated.
-- `store/`: the database that will replace the sheet, reached through the
-  practice site. Every scrape writes to both.
+- `publish.py`: the open jobs, sent to the site as two lists.
+- `store/`: the scraper's memory, a database reached through the site.
   - `records.py`: a stored job and its fields. The site's
     `worker/job-store.ts` has the same list in the same order.
   - `changes.py`: pure comparison of a run's postings with the stored jobs.
+  - `holds.py`: the guard against sudden drops, and holds across runs.
   - `client.py`: reads and writes in pieces the site accepts.
-  - `update.py`: one run, called by `main.py` after the sheet is done.
-  - `sheet.py`: the first copy, and the comparison after each scrape.
 - `changed_boards.py`: parsed TOML comparisons for CI selection.
 
 ## Invariants
 
-- `FIELDS`, `Job.to_row()` and sheet headers must agree. Daily operations
-  reject missing or mismatched headers. Backfill migrates existing empty
-  tabs too. Job tabs must already exist; the company-reference tab and the
-  hidden Prune holds tab are created automatically.
 - Posting identity is `(firm, job_id)`. Validate external IDs before using
   them. Missing or duplicate IDs invalidate a board snapshot; silently
   skipping them would allow false closures.
   Eightfold, through either API, is the one exception. Its pages can add
   up to the total but list one posting twice. That snapshot is partial:
-  the daily scrape appends its distinct postings but prunes none of the
-  firm's rows, and doesn't fail. Every other command treats the board as
-  failed.
-  A multi-token firm is eligible for pruning only when every token succeeds.
+  the daily scrape uses its distinct postings but closes none of the firm's
+  jobs, and doesn't fail. Every other command treats the board as failed.
+  A multi-token firm's jobs can close only when every token succeeds.
   TikTok and ByteDance post one job under several IDs. Their clients keep
   the oldest posting of each title (`tiktok.client.title_key`), and
   ByteDance drops a job TikTok lists under the same ID or title.
@@ -112,33 +86,23 @@ live writes.
   Oracle Recruiting's total can count postings its search never lists. A
   listing short of its total is accepted only when the oldest-first order
   lists the same postings (`pagination.paginate_offsets`).
-- Plan the prune guard across all job tabs before any job append. Hold both
-  appends and prunes for flagged firms so repeated runs keep the same
-  baseline. `FORCE_PRUNE_FIRMS` overrides a hold for confirmed closures.
+- Judge a sudden drop on a firm's whole footprint, before anything is saved.
+  Add, update and close nothing for a held firm, so repeated runs keep the
+  same baseline. `FORCE_PRUNE_FIRMS` overrides a hold for confirmed closures.
   - A partial drop is released automatically on the third different day it
-    is held, if every row missing at the start is still missing.
-  - The hidden Prune holds tab remembers holds between runs. A run that
-    can't prune a firm leaves its hold unchanged.
-  - An empty feed, or one that would lose every tracked row, is never
-    released automatically: it may be a pause or a provider migration.
-- The database follows the same prune guard and holds. It adds, updates and
-  closes nothing for a held firm.
-  - A job's `found` date never changes while it's open, and closed jobs are
-    marked, not deleted.
-  - Close jobs last when a run needs several requests, so that a run that
-    breaks off is safe to repeat.
-  - `MAX_CHANGED_JOBS` protects the members' database, which shares the daily
-    write limit. Raise it only with that in mind.
-- Full Refresh builds and validates every row before one Sheets batch commits
-  the data and grid sizes. Keep those writes atomic across tabs. Formatting
-  follows separately. Do not add per-tab destructive writes to the commit loop.
-- Preserve basic-filter criteria and sort settings, changing their range
-  only. If metadata cannot be read, fail without replacing the filter.
-  Appends use `INSERT_ROWS`: with a filter on, Sheets appends after the
-  last visible row and would otherwise overwrite the hidden rows below it.
-- External text must remain literal. Full Refresh uses typed cell values;
-  other writes escape formula-like text. Only generated URL formulas are
-  intentional formulas. Dates use ISO display formatting.
+    is held, if every job missing at the start is still missing.
+  - Holds are stored between runs. A run that can't close a firm's jobs
+    leaves its hold unchanged.
+  - An empty feed, or one that would lose every open job, is never released
+    automatically: it may be a pause or a provider migration.
+- A job's `found` date can't be fetched again. It never changes while the job
+  is open, and closed jobs are marked, not deleted.
+- Close jobs last when a run needs several requests, so that a run that
+  breaks off is safe to repeat.
+- `MAX_CHANGED_JOBS` protects the members' database, which shares the daily
+  write limit. Raise it only with that in mind.
+- Text from a posting is untrusted. Escape it in Telegram HTML, and only send
+  the site links to web pages.
 - Preserve provider country information. Normalize separate offices and join
   with ` | `; do not split an ambiguous free-text office list on commas.
   - GovTech, Twitch, Scale AI and Lyft explicitly use the posting's location
@@ -197,21 +161,21 @@ live writes.
     `department`.
   - Keep provider-specific rules out of the shared lists, so other firms are
     unaffected.
-- Greenhouse employment type is a seniority fallback. Refresh open jobs from
-  current board data so metadata-only internships retain their level.
+- Greenhouse employment type is a seniority fallback.
 - Description extraction remains limited to `FIRMS_NEEDING_DESCRIPTION`.
   Keep salary availability distinct from provider support: current clients
   extract Lever/Ashby salary; Greenhouse exposes optional structured ranges
   through its detail API, which this project does not currently request.
-- Supported companies retains existing firms absent from configuration.
-  `ONLY_FIRMS` must never reduce that reference tab to the scrape subset.
+- An announced company is remembered even when it leaves the configuration,
+  and `ONLY_FIRMS` must never limit which companies are remembered.
 - The site finds the columns of `publish.py` by name: adding one is safe,
   removing or renaming one breaks the site's Jobs page. A new tag, seniority
   level or PAC country also needs adding to the site's `shared/jobs.ts`, and
   deploying there first. The site leaves out a tag it doesn't know.
-- Never send the site's lists when the database wasn't updated: they'd be old
+- Never send the site's lists when the jobs weren't saved: they'd be old
   jobs with a new date, and the page couldn't warn that updates stopped.
-- Notifications use newly appended rows. A transient failure is retried
+- Announce only jobs that were saved as new in this run, after saving them.
+  A transient failure is retried
   within the run; after that, failures are best effort and have no durable
   retry queue. A thread ID is optional; a token and destination
   chat ID enable each Telegram feature independently. Telegram errors must
@@ -220,14 +184,13 @@ live writes.
 ## Tests and maintenance
 
 Tests overwrite integration environment settings before importing config,
-disable dotenv, and block unmocked requests. Use fake responses and sheet
-objects; do not use production credentials in tests. Cover failure behavior,
-including incomplete pagination and rejection of atomic writes.
+disable dotenv, and block unmocked requests. The `site` fixture stands in for
+the site and keeps what it's sent; do not use production credentials in tests.
+Cover failure behavior, including incomplete pagination and refused writes.
 
 Keep provider enumeration in the shared registry and keyword matching in
-`enrichment/keywords.py`. Build jobs with `common.jobs.build_job` and route
-them with `routing.route_job` rather than repeating either in a client or a
-command. Avoid repeating implementation walkthroughs or
+`enrichment/keywords.py`. Build jobs with `common.jobs.build_job` rather than
+repeating it in a client. Avoid repeating implementation walkthroughs or
 live board counts in documentation. Add new provider fixtures with actual
 response fields and record API limitations precisely, with official sources
 where available. There is no configured formatter or linter.

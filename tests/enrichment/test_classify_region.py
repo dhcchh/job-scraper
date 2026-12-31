@@ -9,7 +9,6 @@ from jobscraper.enrichment.classify_region import (
     _check_disjoint,
     classify_region,
     is_excluded,
-    tab_name,
     unresolved_offices,
 )
 
@@ -77,10 +76,6 @@ def test_classify_region_deliberately_excluded_countries_are_row(location):
     # _PAC_COUNTRIES in classify_region.py.
     assert classify_region(location) == "RoW"
 
-
-def test_tab_name_format():
-    assert tab_name("SWE/DE", "PAC") == "SWE/DE - PAC"
-    assert tab_name("QT/QR", "RoW") == "QT/QR - RoW"
 
 
 @pytest.mark.parametrize(

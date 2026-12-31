@@ -1,12 +1,10 @@
 [project]
 name = "latest-job-scraper"
 version = "0.1.0"
-description = "Daily job-board scraper with Google Sheets tracking and optional Telegram alerts."
+description = "Job-board scraper that remembers open jobs in a database, with optional Telegram alerts."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "google-auth>=2.58.0",
-    "gspread>=6.2.1",
     "python-dotenv>=1.2.3",
     "requests>=2.34.2",
 ]

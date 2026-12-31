@@ -6,14 +6,10 @@ import datetime
 import pytest
 
 from jobscraper.store import changes as store_changes
-from jobscraper.store.changes import changed_fields, plan_changes
-from tests.store.helpers import TODAY, job, state
+from jobscraper.store.changes import changed_fields
+from tests.store.helpers import TODAY, job, plan as _plan, state
 
 EARLIER = datetime.date(2026, 12, 1)
-
-
-def _plan(before, fetched, firms=("Acme",), today=TODAY, **kwargs):
-    return plan_changes(before, fetched, set(firms), today, **kwargs)
 
 
 def test_the_same_postings_again_change_nothing():
@@ -40,14 +36,6 @@ def test_a_firm_that_failed_or_answered_partly_closes_nothing():
     plan = _plan(before, [job("1", title="Data Platform Engineer"), job("9")], firms=())
     assert plan.closed == []
     assert ([j.id for j in plan.added], [j.id for j in plan.updated]) == (["9"], ["1"])
-
-
-def test_a_posting_that_no_longer_belongs_is_closed_and_a_repeated_one_added_once():
-    before = state(job("1"), job("2"), job("3"))
-    fetched = [job("1"), job("2", title="Recruiter", tags=()), job("3", location="Hanoi, Vietnam"), job("4"), job("4")]
-    plan = _plan(before, fetched)
-    assert sorted(plan.closed) == [("Acme", "2"), ("Acme", "3")]
-    assert [j.id for j in plan.added] == ["4"]
 
 
 def test_a_sudden_drop_is_held_for_three_days_and_then_released():
@@ -77,9 +65,12 @@ def test_a_hold_is_kept_when_its_firm_was_not_fetched():
     assert _plan(held, [], firms=()).holds == held.holds
 
 
-def test_an_empty_database_or_too_many_changes_stop_the_run(monkeypatch):
-    with pytest.raises(RuntimeError, match="copy the sheet"):
-        _plan(state(), [job()])
+def test_a_firm_that_only_lists_other_kinds_of_job_can_close_a_few():
+    before = state(job("1"), job("2"))
+    assert _plan(before, [], noise=[job("9", title="Recruiter")]).closed == [("Acme", "1"), ("Acme", "2")]
+
+
+def test_too_many_changes_stop_the_run(monkeypatch):
     monkeypatch.setattr(store_changes, "MAX_CHANGED_JOBS", 2)
     _plan(state(job("0")), [job("0"), job("1"), job("2")])
     with pytest.raises(RuntimeError, match="3 jobs would change"):

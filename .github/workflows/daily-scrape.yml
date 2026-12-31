@@ -1,4 +1,4 @@
-name: Daily Scrape (Append)
+name: Daily Scrape
 
 on:
   push:
@@ -17,15 +17,22 @@ on:
     inputs:
       force_prune_firms:
         description: >-
-          Comma-separated firms whose held-back prune should go ahead this run
+          Comma-separated firms whose held-back jobs should close this run
           (only after confirming their postings really closed)
         required: false
         default: ""
         type: string
+      quiet:
+        description: >-
+          Save new jobs without announcing them in Telegram (after a rule change
+          that lets in jobs that have been open for a while)
+        required: false
+        default: false
+        type: boolean
 
-# Serialize the four workflows that write to the production sheet.
+# One scrape at a time: two would each compare with what the other is changing.
 concurrency:
-  group: sheet-write
+  group: job-store
   cancel-in-progress: false
 
 jobs:
@@ -98,59 +105,27 @@ jobs:
       # A TOML push that only removed entries selects no firms. Skip the
       # scrape rather than reading the empty ONLY_FIRMS as "every board".
       - name: Run scraper
-        id: write
         if: github.event_name != 'push' || steps.changed_boards.outputs.firms != ''
         env:
-          GOOGLE_SHEET_TITLE: ${{ secrets.GOOGLE_SHEET_TITLE }}
-          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
-          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          # The site, and the database behind it.
+          JOBS_URL: ${{ secrets.JOBS_URL }}
+          JOBS_KEY: ${{ secrets.JOBS_KEY }}
           # Digest needs a bot token and chat ID; the topic ID is optional.
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_THREAD_ID: ${{ secrets.TELEGRAM_THREAD_ID }}
           TELEGRAM_COMPANIES_CHAT_ID: ${{ secrets.TELEGRAM_COMPANIES_CHAT_ID }}
           TELEGRAM_COMPANIES_THREAD_ID: ${{ secrets.TELEGRAM_COMPANIES_THREAD_ID }}
-          # Digest and announcement links go to the site when this is set.
-          # With the key too, the run also updates the database behind it.
-          JOBS_URL: ${{ secrets.JOBS_URL }}
-          JOBS_KEY: ${{ secrets.JOBS_KEY }}
           # Optional per-role DMs of new SG/HK data-engineering postings (alerts.py).
           TELEGRAM_DM_CHAT_ID: ${{ secrets.TELEGRAM_DM_CHAT_ID }}
           # Empty on schedule/push runs, which have no inputs.
           FORCE_PRUNE_FIRMS: ${{ inputs.force_prune_firms }}
+          QUIET: ${{ inputs.quiet }}
           # On a TOML push, fetch firms with added or modified boards. Empty on cron/
           # workflow_dispatch so the full board list runs as normal.
           ONLY_FIRMS: ${{ steps.changed_boards.outputs.firms }}
         run: uv run python -m jobscraper.main
 
-      # While both are kept. A difference is a warning, not a failure.
-      - name: Compare the database with the sheet
-        if: ${{ !cancelled() && steps.write.outcome != 'skipped' }}
-        env:
-          GOOGLE_SHEET_TITLE: ${{ secrets.GOOGLE_SHEET_TITLE }}
-          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
-          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-          JOBS_URL: ${{ secrets.JOBS_URL }}
-          JOBS_KEY: ${{ secrets.JOBS_KEY }}
-        run: uv run python -m jobscraper.store.sheet compare
-
       - name: No changed boards detected
         if: github.event_name == 'push' && steps.changed_boards.outputs.firms == ''
         run: echo "No added or modified boards -- skipping the scrape."
-
-      - name: Audit sheet data quality
-        if: ${{ !cancelled() }}
-        env:
-          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
-          GOOGLE_SHEET_TITLE: ${{ secrets.GOOGLE_SHEET_TITLE }}
-          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-        run: uv run python -m jobscraper.sheets.audit
-
-      - name: Upload data quality report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: data-quality
-          path: data-quality.json
-          if-no-files-found: warn
-          retention-days: 14

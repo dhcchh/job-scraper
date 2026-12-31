@@ -1,35 +1,36 @@
 # latest-job-scraper
 
-Collects open postings from company career boards into a Google Sheet, filed by role and region, with optional Telegram alerts. The sheet is its only memory.
+Collects open postings from company career boards into a database, tags them by the work they involve, and shows them on a private site, with optional Telegram alerts.
 
-Each run: fetch → validate → classify → append/prune → notify → publish.
+Each run: read the database → fetch → validate → classify and tag → save what changed → send the lists → notify.
 
 - Why it works this way, and what happens on failure: [blog.md](blog.md)
-- How roles, regions and locations are decided: [docs/rules.md](docs/rules.md)
+- How tags are decided: [docs/tagging.md](docs/tagging.md)
+- How levels, regions, locations and what to track are decided: [docs/rules.md](docs/rules.md)
 - Rules for working on the code: [CLAUDE.md](CLAUDE.md)
 
 ## What you get
 
-Each posting is one row on a tab named `"{category} - {region}"`, such as `SWE/DE - PAC`. This is an invented example:
+Each open posting is one job. This is an invented example:
 
-| Column | Example | Meaning |
+| Field | Example | Meaning |
 | --- | --- | --- |
-| `first_published` | 2026-11-03 | Date the provider published it; blank if unknown |
-| `updated_at` | 2026-11-10 | Date the provider last updated it |
-| `board` | Example | The firm name, part of the posting's identity |
+| `company` | Example | The firm name, part of the posting's identity |
+| `id` | 4821937 | The provider's ID, unique within the firm |
 | `title` | Senior Data Engineer | |
 | `location` | Singapore | Offices joined with ` \| ` |
-| `seniority` | Senior | `Unspecified` when no level matches |
-| `company_type` | Fintech | Set per firm in `company_toml/` |
-| `url` | Apply | A `HYPERLINK` formula to the posting |
+| `team` | Data Platform | The provider's department |
+| `level` | Senior | `Unspecified` when nothing gives one |
+| `type` | Fintech | Set per firm in `company_toml/` |
+| `tags` | data-engineering,data-platform | What the job works on, the main one first |
 | `salary` | | Lever and Ashby only |
-| `department` | Data Platform | |
-| `job_id` | 4821937 | The provider's ID, unique within the firm |
-| `scraped_date` | 2026-11-12 | Date the scraper first saw it |
+| `url` | https://… | The posting |
+| `posted` | 2026-11-03 | Date the provider published it; blank if unknown |
+| `found` | 2026-11-12 | Date the scraper first saw it |
 | `source` | Greenhouse | The provider |
 | `description` | | Only for allowlisted firms |
 
-A Telegram digest of new Singapore and Hong Kong roles looks like this. Each title links to its posting, and the last line links to the practice site, or to the sheet without one:
+A Telegram digest of new Singapore and Hong Kong roles looks like this. Each title links to its posting, and the last line links to the site:
 
 ```text
 📦 3 new SG/HK role(s)
@@ -47,17 +48,13 @@ Older roles are in the job tracker, open to every member of the group.
 ## Terms
 
 - **Board:** one firm's careers feed on one provider, configured by an entry in `company_toml/`.
-- **Firm:** the display name in that entry. It is stored in the `board` column.
+- **Firm:** the display name in that entry. It is a job's `company`.
 - **Posting identity:** `(firm, job_id)`. This is how the scraper knows it has seen a posting.
-- **Tab:** one sheet per role category and region, such as `SWE/DE - PAC`.
 - **PAC / RoW:** Asia-Pacific, and the rest of the world.
-- **Noise:** a posting whose title matches no role. It is dropped.
-- **Prune:** deleting rows whose posting is no longer listed. Closed postings are deleted, not marked.
-- **Prune guard:** holds back a firm whose feed is empty or has dropped sharply. A partial drop that stays the same for three days is released automatically. See [blog.md](blog.md).
-- **Prune holds:** a hidden tab that remembers held firms between runs. It is created automatically.
-- **Backfill:** refreshes existing rows in place and never moves them.
-- **Full Refresh:** refreshes every row, then moves rows between tabs by the current rules.
-- **Supported companies:** a reference tab listing every firm. It is created automatically.
+- **Noise:** a posting whose title matches no role this tracks. It is dropped.
+- **Closed:** a posting that is no longer listed. It stays in the database, marked with the day, and leaves the site.
+- **Held back:** a firm whose feed is empty or has dropped sharply, so none of its jobs change. A partial drop that stays the same for three days is released automatically. See [blog.md](blog.md).
+- **Quiet run:** a run that saves new jobs without announcing them.
 
 ## Job boards
 
@@ -87,20 +84,11 @@ uv sync --locked
 cp .env.example .env
 ```
 
-1. Enable the Sheets API, create a service account, and share the spreadsheet with its `client_email` as Editor.
-2. In `.env`, set `GOOGLE_SHEET_ID` and `GOOGLE_SERVICE_ACCOUNT_JSON` (the whole key on one line).
-   - Optional `GOOGLE_SHEET_TITLE` makes every run refuse a spreadsheet with a different title.
-3. Create ten tabs named `"{category} - {region}"`:
-   - Categories: DS/ML/Algos, DA/BI, SWE/DE, QT/QR, SRE/DevOps.
-   - Regions: PAC, RoW.
-   - Example: `SWE/DE - PAC`.
-4. Give each tab the header from the table above, in this order ([`models.FIELDS`](src/jobscraper/models.py)):
-   - `first_published, updated_at, board, title, location, seniority, company_type, url, salary, department, job_id, scraped_date, source, description`
-   - Backfill or Full Refresh can write it to an empty tab.
+The jobs are kept by a separate, private site, behind `/api/job-store` ([Database](#database)). In `.env`, set `JOBS_URL` to its address and `JOBS_KEY` to its key.
 
-The **Supported companies** tab only adds or recategorizes firms and never drops one. An empty tab is filled without announcements.
-
-The hidden **Prune holds** tab is created the first time a firm is held back. Leave it alone: deleting it only restarts the count toward each automatic release.
+- **With the live site's values, a local run changes the live jobs.** Use a copy of the site on your computer to try things.
+- **An empty database** is only filled by a run with `QUIET=true`. Otherwise every open posting would be announced as new.
+- Board health, board validation and the tests need neither.
 
 Keep credentials in `.env` or Actions secrets. Board tokens are public config in `company_toml/`.
 
@@ -109,65 +97,50 @@ Keep credentials in `.env` or Actions secrets. Board tokens are public config in
 ```bash
 uv run pytest
 uv run jobscraper-validate-boards                       # static board checks
-uv run python -m jobscraper.board_health                # fetch boards; no sheet access
+uv run python -m jobscraper.board_health                # fetch boards; saves nothing
 uv run python -m jobscraper.main                        # daily run
-uv run python -m jobscraper.sheets.backfill             # refresh rows in place
-uv run python -m jobscraper.sheets.full_refresh         # refresh and move rows between tabs
-uv run python -m jobscraper.sheets.supported_companies  # sync firms, announce
-uv run python -m jobscraper.sheets.audit                # read-only sheet audit
-uv run python -m jobscraper.publish                     # send the database's jobs to the practice site again
-uv run python -m jobscraper.store.sheet compare         # compare the database with the sheet; writes nothing
+uv run python -m jobscraper.publish                     # send the site its lists again
 uv run python -m jobscraper.telegram --check            # test Telegram destinations
 uv run python -m jobscraper.alerts --check              # test the DM, plus one live sample
 ```
 
 Tests block unmocked HTTP and need no credentials.
 
-Two environment variables narrow or override a run:
+Three environment variables change a run:
 
-- `ONLY_FIRMS` (comma-separated) limits board health and the daily run. It doesn't limit Backfill, Full Refresh or the Supported companies tab.
-- `FORCE_PRUNE_FIRMS` overrides the prune guard for confirmed closures. See [blog.md](blog.md).
+- `ONLY_FIRMS` (comma-separated) limits board health and the daily run.
+- `FORCE_PRUNE_FIRMS` (comma-separated) lets a held firm's jobs close, once you know that it's real. It also closes the jobs of a firm that is no longer configured.
+- `QUIET=true` saves new jobs without announcing them.
 
-### Before writing to the production sheet
+### Before a local run against the live site
 
 - Check that `git status` is clean.
 - Fetch, then check that `git log origin/main..HEAD` is empty. The checkout must match what is pushed.
-- Use `main`. Scheduled runs use it, and local schema changes must use the same code. When dispatching an Actions workflow, select `main` too.
-- Don't overlap writers. Local runs share no lock with each other or with Actions.
+- Use `main`. When dispatching an Actions workflow, select `main` too.
+- Don't overlap another run. Local runs share no lock with each other or with Actions.
 
-## Which refresh to run
+## After changing a rule
 
-| You changed | Run | Why |
+Every scrape applies today's rules to every open posting, so nothing has to be refreshed.
+
+| You changed | What the next scrape does | Do this |
 | --- | --- | --- |
-| Seniority rules only | Backfill | Rewrites in place; never moves rows. |
-| Role keywords, region or country rules, location mapping | Full Refresh, before the next daily run | Moves rows, keeps first-seen dates, no re-announcements. |
-| Descriptions, allowlist, salary, column layout, formatting | Full Refresh | Project rule. Backfill also rewrites these, but tab by tab. |
+| Tags, levels, locations or descriptions | Updates the jobs, which keep their first-seen day | Nothing |
+| Which titles or countries count, so that more jobs do | Adds them as new, and announces them | Run Daily Scrape with **quiet** ticked before the next scheduled one |
+| Which titles or countries count, so that fewer do | Closes the rest | Nothing. A firm that would lose more than half of its jobs is held back |
 
-Backfill:
-
-- Clears descriptions of firms not on the allowlist.
-- Blanks salary a live posting no longer has.
-- Updates the link of a posting that is still open.
-- Leaves rows whose posting closed, or whose board failed, as they were.
-
-Full Refresh does the same, then:
-
-- Routes rows by the current rules.
-- Removes cross-tab duplicates.
-- Drops rows the daily run would no longer route.
-- Silently adds open postings that now route and aren't tracked yet.
-- Never deletes a row only because its board stopped listing it.
+A posting whose board failed, or that has closed, keeps what it had.
 
 ## Rules in brief
 
 The full rules are in [docs/rules.md](docs/rules.md).
 
-- **Roles:** the first matching title keyword wins: DS/ML/Algos, DA/BI, SWE/DE, QT/QR, SRE/DevOps. An unmatched title is noise.
-- **Seniority:** from the title and department, then Greenhouse's employment type.
+- **What to track:** a title keyword decides. An unmatched title is noise.
+- **Tags:** from the title, then from the duties the posting describes ([docs/tagging.md](docs/tagging.md)).
+- **Levels:** from the title and department, then Greenhouse's employment type, then the years of experience asked for.
 - **Regions:** one PAC office makes a posting PAC. It is dropped only if every office is in an excluded country. Everything else is RoW.
 - **Dates:** `YYYY-MM-DD`, blank when the provider gives none.
 - **Descriptions and salary:** descriptions only for allowlisted firms; salary from Lever and Ashby only.
-- **Text safety:** external text stays literal. Only the `url` column is a formula.
 
 ## Telegram
 
@@ -185,30 +158,23 @@ For the DM:
 - Each message has an apply link, plus a description only for an allowlisted firm.
 - At most 15 go out per run, then an overflow notice.
 
-## Practice site
+## The site
 
-Members search the jobs on a separate, private site. `publish.py` sends it every open job in the [database](#database), as one compressed list for each region.
+Members search the jobs on a separate, private site. `publish.py` sends it every open job, as one compressed list for each region.
 
-- It needs `JOBS_URL`, the site's address, and `JOBS_KEY`, which the site has too. Without both, it does nothing.
-- Members see a job's [tags](docs/tagging.md) and level. The old role is still sent, so that the site can go back to its previous version.
-- It includes the descriptions, which only allowlisted firms have.
-- The daily run sends the lists right after it updates the database, even if some boards failed. Backfill and Full Refresh only change the sheet, so they don't.
-- It sends nothing if the database couldn't be updated, or if a region has no jobs. The site then keeps its last lists and says how old they are.
+- Each run sends the lists right after it saves the jobs, even if some boards failed.
+- They include the descriptions, which only allowlisted firms have.
+- It sends nothing if the jobs couldn't be saved, or if a region has no jobs. The site then keeps its last lists and says how old they are.
 
 ## Database
 
-A Cloudflare D1 database will replace the sheet. Until then, every scrape writes to both. The sheet decides what is announced in Telegram, and the site shows the database.
+The scraper's memory is a Cloudflare D1 database behind the site: the jobs, the firms held back, and the companies announced.
 
-- **Access:** through the practice site, with the same `JOBS_URL` and `JOBS_KEY`. The scraper has no Cloudflare token.
-- **Same rules as the sheet** for which jobs to track, close and hold back. Two things differ:
-  - Each scrape also updates jobs that changed, so it never needs Backfill or Full Refresh.
-  - Closed jobs are marked closed, not deleted.
-- **Tags** are only stored here, not in the sheet. See [docs/tagging.md](docs/tagging.md).
-- **To fill it the first time:** run **Copy Sheet to Database** in Actions, before the next scrape. It refuses a database that already has jobs.
-- **After each scrape,** the run's summary lists the differences from the sheet. Different open jobs, first-seen days, holds or announced companies also show as a warning.
-- **If the database can't be updated,** the run ends red, but the sheet and digest are already done. The site keeps its last lists, and the next run catches up.
+- **Access:** through the site, with `JOBS_URL` and `JOBS_KEY`. The scraper has no Cloudflare token.
+- **A run that can't read it** stops before fetching anything.
+- **A run that can't save** ends red and announces nothing. The next one finds the same jobs again.
 - **Limit:** a run that would change over 15,000 jobs saves nothing.
-- **Backup:** on Sundays, the first-seen days, holds and announced companies are copied to the site's KV store, and kept for eight weeks.
+- **Backup:** Cloudflare can put the database back to any moment in the last 7 days. On Sundays, the first-seen days, holds and announced companies are also copied to the site's KV store, and kept for eight weeks.
 
 ## Adding or changing a board
 
@@ -236,14 +202,14 @@ company_type = "Fintech"
   - One request returns a city's whole listing. A response shorter than its own count fails the board.
   - The site posts one job under several IDs. Only the oldest posting of each title is kept. Case, punctuation, word order, the city and an "Open" after it don't count.
 - **ByteDance:** the token lists city codes, as TikTok's does. `"CT_163"` is Singapore.
-  - A job TikTok's site also lists, under the same ID or the same title, is left to the TikTok board, so it isn't in the sheet twice.
+  - A job TikTok's site also lists, under the same ID or the same title, is left to the TikTok board, so it isn't listed twice.
   - The board also fetches TikTok's listing for its cities, and fails if it can't.
   - Reposts of one title are collapsed as on TikTok.
 - **Eightfold PCSX:** for an Eightfold tenant whose `/api/apply/v2/jobs` answers 403 "Not authorized for PCSX".
   - The token is the tenant's eightfold.ai subdomain, its careers domain and one location, separated by slashes: `"paypal/paypal.com/Singapore"`.
   - Take the domain from the `domain=` parameter the careers page sends.
   - Only postings with an office naming the location are kept.
-  - The source column says Eightfold, as for the v2 API.
+  - Its jobs' `source` is Eightfold, as for the v2 API.
 - **Oracle Recruiting:** the token is the tenant's oraclecloud.com host and its candidate experience site number, separated by a slash: `"iaziqy.fa.ocs.oraclecloud.com/CX_1"`.
   - Take both from a job link on the firm's careers site: `https://<host>/hcmUI/CandidateExperience/en/sites/<site>/...`.
   - A tenant's sites are listed at `https://<host>/hcmRestApi/resources/latest/recruitingCESites?onlyData=true`. Use the one whose `StatusCode` is `ORA_ACTIVE`.
@@ -267,9 +233,9 @@ ONLY_FIRMS=Example uv run python -m jobscraper.board_health
 - `--live` also fetches the board. An empty one fails unless you pass `--allow-empty`.
 - The built package bundles board files, so rebuild after changes.
 
-Removing a board leaves its rows and Supported companies entry behind, because nothing prunes a firm that is no longer fetched.
+**Removing a firm** leaves its jobs open, because nothing closes the jobs of a firm that is no longer fetched. Run Daily Scrape once with `force_prune_firms` set to its name.
 
-**Do not rename a `firm` casually.** It is part of every row's identity. See [Known gap](blog.md#known-gap-renaming-a-firm).
+**Do not rename a `firm` casually.** It is part of every job's identity. See [Known gap](blog.md#known-gap-renaming-a-firm).
 
 ## GitHub Actions
 
@@ -278,11 +244,7 @@ Removing a board leaves its rows and Supported companies entry behind, because n
 | Tests | Push to main, PRs | Validate config, run `pytest` |
 | Validate Changed Boards (PR) | PR touching board TOML | Fetch changed entries |
 | Board Health Check | Sundays 17:00 UTC, manual | Fetch every board |
-| Daily Scrape (Append) | Board TOML push to main, five times a day from an outside timer, manual | Scrape, notify, audit |
-| Backfill (Refresh Existing Rows) | Manual | Refresh in place, audit |
-| Full Refresh (Rebuild) | Manual | Refresh and reroute, audit |
-| Sync Supported Companies | Manual | Sync firms, announce additions |
-| Copy Sheet to Database | Manual, once | Fill the empty database, check every value |
+| Daily Scrape | Board TOML push to main, five times a day from an outside timer, manual | Run `pytest`, scrape, save, notify |
 | Telegram DM Check | Manual | Test DM, live sample |
 
 Daily Scrape:
@@ -293,19 +255,8 @@ Daily Scrape:
 - A timer outside GitHub starts it, because GitHub starts scheduled runs hours late. See [Starting the scrape on time](#starting-the-scrape-on-time).
 - GitHub's own schedule, at 18:23 UTC, is the fallback. It skips itself if a manual or outside-started run began in the last 20 hours.
 - On a TOML push it fetches only added or modified firms. A removal-only push scrapes nothing.
-- A manual run takes `force_prune_firms`.
-
-The four sheet writers (Daily Scrape, Backfill, Full Refresh and Sync Supported Companies):
-
-- Run `pytest` first.
-- Share the `sheet-write` concurrency group, so Actions never overlaps them. Copy Sheet to Database is in it too.
-
-The audit:
-
-- Runs after the first three writers, even after a failure, and keeps `data-quality.json` for 14 days.
-- Fails on broken keys or headers.
-- Treats blank metadata and cross-tab duplicates as advisory.
-- Repairs nothing.
+- A manual run takes `force_prune_firms` and `quiet`.
+- The `job-store` concurrency group makes sure that Actions never overlaps two runs.
 
 ### Starting the scrape on time
 
@@ -340,8 +291,9 @@ If the token expires or the machine is down, the fallback schedule runs instead,
 - JPMorgan, on Oracle Recruiting (`jpmc.fa.oraclecloud.com/CX_1001`). Not added yet:
   - Its host answered 503 "Unplanned Outage" pages for about a day (2026-12-18 to 2026-12-19), then recovered.
   - Unlike the other Oracle tenants, it sits on its own front end, so a fetch that works locally doesn't show GitHub Actions can reach it.
-  - Before adding it, dispatch Board Health on a branch that adds it. That run fetches every board from Actions without opening the sheet.
+  - Before adding it, dispatch Board Health on a branch that adds it. That run fetches every board from Actions and saves nothing.
   - An outage after it's added fails its board, and the daily run with it, until the host recovers.
-- A lock shared by local and Actions writers.
+- A lock shared by local and Actions runs.
+- Remove `updated_at` from `Job`. Nothing has stored it since the database replaced the Google Sheet.
 - Numeric seniority such as Engineer II.
-- Limits: Sheets quotas, full-tab reads, provider rate limits and the cell cap bound scale. No capacity is measured.
+- Limits: the free plan's daily database writes, and the site's 1 MB for each list. The larger list was 0.57 MB with 12,767 jobs on 2026-12-31.

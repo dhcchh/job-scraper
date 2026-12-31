@@ -157,8 +157,3 @@ def _country_of(place: str) -> str:
     if "," in place:
         return place.rsplit(",", 1)[1].strip()
     return place.strip()
-
-
-def tab_name(category: str, region: str) -> str:
-    """Return the sheet tab name for a category and region."""
-    return f"{category} - {region}"

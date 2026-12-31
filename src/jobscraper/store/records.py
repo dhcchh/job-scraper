@@ -3,7 +3,7 @@
 import dataclasses
 
 from jobscraper.models import Job, normalize_date
-from jobscraper.sheets.prune_holds import Hold
+from jobscraper.store.holds import Hold
 
 Key = tuple[str, str]  # (company, id)
 

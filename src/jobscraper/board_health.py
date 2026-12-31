@@ -1,4 +1,4 @@
-"""Fetch all configured boards and report health without writing to the sheet."""
+"""Fetch all configured boards and report health. Saves and sends nothing."""
 
 import logging
 import sys

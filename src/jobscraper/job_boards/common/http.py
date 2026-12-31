@@ -41,8 +41,8 @@ class RepeatedIds(IncompleteBoardResponse):
     """Every posting had an ID, but some IDs were listed more than once.
 
     `items` keeps the first listing of each ID, in order. A repeat can
-    mean another posting was skipped, so these items are safe to append
-    but not to prune against.
+    mean another posting was skipped, so these items are safe to add
+    but prove nothing closed.
     """
 
     def __init__(self, message: str, items: list[dict]):

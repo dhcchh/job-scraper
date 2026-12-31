@@ -29,7 +29,7 @@ def test_unresolved_locations_counts_postings_and_firms_per_office():
     ]
 
 
-def test_unresolved_locations_hints_and_leads_with_wrong_tab_suspects():
+def test_unresolved_locations_hints_and_leads_with_wrong_region_suspects():
     jobs = [
         _job("Acme", location="San Francisco"),
         _job("Acme", location="San Francisco"),
@@ -83,7 +83,7 @@ def test_coverage_markdown_renders_both_tables():
         [Gap("Sales Engineer", 5, ("Acme", "Beta"), example="Sales Engineer (Acme)")],
     )
 
-    assert "### Unresolved locations in new rows (1)" in markdown
+    assert "### Unresolved locations in new jobs (1)" in markdown
     assert "| Japan-Osaka | 2 | Acme | PAC: Japan |" in markdown
     assert "### Unmatched titles (1 phrases)" in markdown
     assert "| Sales Engineer | 5 | 2 | Sales Engineer (Acme) |" in markdown
@@ -92,7 +92,7 @@ def test_coverage_markdown_renders_both_tables():
 def test_coverage_markdown_says_none_when_there_are_no_gaps():
     markdown = coverage_markdown([], [])
 
-    assert "### Unresolved locations in new rows (0)\n\nNone." in markdown
+    assert "### Unresolved locations in new jobs (0)\n\nNone." in markdown
     assert "### Unmatched titles (0 phrases)\n\nNone." in markdown
 
 

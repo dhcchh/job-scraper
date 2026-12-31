@@ -1,7 +1,7 @@
 """Postings the classifiers couldn't place, reported in the run summary.
 
-Most location and keyword fixes were found by hand after rows landed in the
-wrong tab; listing the gaps on every run surfaces them as they appear.
+Most location and keyword fixes were found by hand after jobs landed in the
+wrong region; listing the gaps on every run surfaces them as they appear.
 """
 
 import dataclasses
@@ -50,7 +50,7 @@ def unresolved_locations(jobs: Iterable[Job]) -> list[Gap]:
     """Offices whose country the region rules can't read.
 
     An office that looks like it's really in a PAC or excluded country --
-    so its rows are probably in the wrong tab -- sorts first.
+    so its jobs are probably in the wrong region -- sorts first.
     """
     jobs_by_office: dict[str, list[Job]] = defaultdict(list)
     for job in jobs:
@@ -111,17 +111,16 @@ def _rank(jobs_by_label: dict[str, list[Job]]) -> list[Gap]:
 
 def coverage_markdown(locations: list[Gap], titles: list[Gap]) -> str:
     """Render both gap lists as run-summary sections."""
-    lines = ["", f"### Unresolved locations in new rows ({len(locations)})", ""]
+    lines = ["", f"### Unresolved locations in new jobs ({len(locations)})", ""]
     if locations:
         lines += [
-            "Offices of this run's newly appended rows whose country the "
-            "region rules don't know, so they defaulted to RoW and skipped the "
+            "Offices of this run's new jobs whose country the region rules "
+            "don't know, so they defaulted to RoW and skipped the "
             "excluded-country check. \"Probably\" marks the ones likely in "
-            "the wrong tab. Map them in `enrichment/normalize_location.py` (or "
-            "list the country in `classify_region.py`), then run a full "
-            "refresh.",
+            "the wrong region. Map them in `enrichment/normalize_location.py` "
+            "(or list the country in `classify_region.py`).",
             "",
-            "| Office | New rows | Firms | Probably |",
+            "| Office | New jobs | Firms | Probably |",
             "| --- | ---: | --- | --- |",
         ]
         lines += [

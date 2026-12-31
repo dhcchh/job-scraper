@@ -9,7 +9,7 @@ import pytest
 from jobscraper import alerts, telegram
 from jobscraper.models import Job
 
-_SHEET_URL = "https://docs.google.com/spreadsheets/d/test-sheet-id"
+_TRACKER_URL = "https://site.example.com/jobs"
 
 
 def _job(title="Data Engineer", location="Singapore", **kwargs):
@@ -62,7 +62,7 @@ def test_other_titles_do_not_match(title):
 
 
 def test_alerts_share_the_classifier_noise_vetoes():
-    # A title the sheet drops never alerts; a "Recruiting" team qualifier on
+    # A title the scrape drops never alerts; a "Recruiting" team qualifier on
     # a real data-engineering title is not a recruiter title.
     assert not alerts.is_alert_match(_job("Solutions Architect, Data Platform Engineering"))
     assert not alerts.is_alert_match(_job("Legal Engineer, Data"))
@@ -118,7 +118,7 @@ def test_send_alerts_noop_when_not_configured(monkeypatch):
     monkeypatch.setattr(alerts.config, "TELEGRAM_BOT_TOKEN", "t")
     monkeypatch.setattr(alerts.config, "TELEGRAM_DM_CHAT_ID", None)
     monkeypatch.setattr(telegram.requests, "post", _fail)
-    alerts.send_alerts([_job()], _SHEET_URL)
+    alerts.send_alerts([_job()], _TRACKER_URL)
 
 
 def test_send_alerts_dms_matches_only_and_caps_the_run(monkeypatch):
@@ -144,7 +144,7 @@ def test_send_alerts_dms_matches_only_and_caps_the_run(monkeypatch):
         _job(job_id="4", location="Hong Kong"),
         _job(job_id="5"),
     ]
-    alerts.send_alerts(jobs, _SHEET_URL)
+    alerts.send_alerts(jobs, _TRACKER_URL)
 
     assert [m["chat_id"] for m in sent] == [42, 42, 42]
     assert all("message_thread_id" not in m for m in sent)
@@ -160,7 +160,7 @@ def test_send_alerts_swallows_send_failures(monkeypatch):
         raise ConnectionError("down")
 
     monkeypatch.setattr(telegram.requests, "post", boom)
-    alerts.send_alerts([_job(), _job(job_id="2")], _SHEET_URL)  # must not raise
+    alerts.send_alerts([_job(), _job(job_id="2")], _TRACKER_URL)  # must not raise
 
 
 def _fail(*args, **kwargs):

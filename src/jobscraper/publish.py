@@ -3,7 +3,6 @@
 The daily run does this after it has updated the database (`store/`). As a
 command, it reads the database and sends the same lists again. The site only
 searches: which jobs are open, and when each was first seen, is decided here.
-Disabled unless JOBS_URL and JOBS_KEY are set.
 
 The site finds columns by name (`shared/jobs.ts` in its repository), so
 adding one here is safe. Removing or renaming one isn't.
@@ -28,34 +27,14 @@ from jobscraper.enrichment.classify_region import (
     is_excluded,
     office_countries,
 )
-from jobscraper.enrichment.classify_roles import classify_job
-from jobscraper.enrichment.classify_tags import main_area
-from jobscraper.models import Job
 from jobscraper.store import client
 from jobscraper.store.records import StoredJob
 
 logger = logging.getLogger(__name__)
 
-# What the site showed before tags, by category. Still sent, so that it can
-# go back to its previous version. It goes when the sheet does.
-ROLES = {
-    "DS/ML/Algos": "ai",
-    "DA/BI": "analysis",
-    "SWE/DE": "software",
-    "QT/QR": "quant",
-    "SRE/DevOps": "sre",
-}
-_ROLE_BY_AREA = {
-    "software": "software",
-    "data": "analysis",
-    "ai": "ai",
-    "trading": "quant",
-    "infrastructure": "sre",
-}
-
 COLUMNS = (
     "id", "company", "title", "location", "places", "level", "type", "team",
-    "salary", "url", "posted", "found", "tags", "role", "description",
+    "salary", "url", "posted", "found", "tags", "description",
 )
 
 ASIA_PACIFIC = "Asia-Pacific"
@@ -83,7 +62,6 @@ def site_lists(stored: Iterable[StoredJob]) -> dict[str, list[dict]]:
 
 
 def _site_job(job: StoredJob) -> dict:
-    tags = job.tags.split(",")
     return {
         "id": job.id,
         "company": job.company,
@@ -97,23 +75,10 @@ def _site_job(job: StoredJob) -> dict:
         "url": job.url if job.url.startswith(("https://", "http://")) else "",
         "posted": job.posted,
         "found": job.found,
-        "tags": tags,
-        "role": _role(job, tags),
+        "tags": job.tags.split(","),
         # Blank unless the firm is in FIRMS_NEEDING_DESCRIPTION.
         "description": job.description.strip(),
     }
-
-
-def _role(job: StoredJob, tags: list[str]) -> str:
-    category = classify_job(
-        Job(
-            job.company, job.id, job.title, job.team, job.location, job.url, "",
-            datetime.date.fromisoformat(job.found),
-            company_type=job.type, source=job.source,
-        )
-    )
-    # Today's rules may not track a job whose board has been failing.
-    return ROLES[category] if category else _ROLE_BY_AREA[main_area(tags)]
 
 
 def _clean(text: str) -> str:
@@ -191,9 +156,7 @@ def publish(stored: Iterable[StoredJob]) -> None:
 
 
 def run() -> None:
-    if not client.is_configured():
-        logger.info("publish: not configured, skipping")
-        return
+    config.require_site()
     publish(client.read_state().jobs.values())
 
 

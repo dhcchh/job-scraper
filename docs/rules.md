@@ -1,6 +1,6 @@
 # Classification rules
 
-How a posting gets a role, seniority, region, location, date, description and
+How a posting gets a kind, seniority, region, location, date, description and
 salary. The code is the source of truth; this page describes what it does.
 
 - Role keywords: [`classify_roles.py`](../src/jobscraper/enrichment/classify_roles.py)
@@ -10,13 +10,15 @@ salary. The code is the source of truth; this page describes what it does.
 - Location cleanup: [`normalize_location.py`](../src/jobscraper/enrichment/normalize_location.py)
 - Description allowlist: `FIRMS_NEEDING_DESCRIPTION` in [`models.py`](../src/jobscraper/models.py)
 
-A posting's role and region together name its tab, such as `SWE/DE - PAC`.
-After changing any rule here, see "Which refresh to run" in the
-[README](../README.md#which-refresh-to-run).
+The next scrape applies a changed rule to every open posting. If the change
+lets in jobs that have been open for a while, make that scrape a quiet one:
+see [README](../README.md#after-changing-a-rule).
 
 ## Roles
 
-The first matching title keyword wins, in this order:
+A title keyword decides whether a posting is tracked, and which kind of job it
+is. Members never see the kind. It tells the tag rules how many duties a tag
+needs. The first match wins, in this order:
 
 1. DS/ML/Algos
 2. DA/BI
@@ -200,8 +202,6 @@ The last fallback is the years of experience the description asks for:
 - "Bachelor's degree, OR 3+ years" doesn't ask for the years.
 - SmartRecruiters and Eightfold jobs have no description, so this never
   applies to them.
-- Backfill can't read the description of a closed posting. If the title gives
-  no level, it keeps the one the row has.
 - On jobs without a level that Claude had labelled for another project, it was
   right on 137 of 146 in Singapore and 593 of 612 elsewhere. It covers a
   little over half of them.
@@ -239,7 +239,7 @@ Lead, Senior, Mid, Junior, Intern, Graduate.
   "Remote Australia", "Taiwan (Remote)", "Singapore Remote" and "Bangalore -
   Remote" all name the place. A label naming no known place keeps its
   annotation ("Any Office or Remote").
-- Unresolved offices in new rows appear in the run summary.
+- Unresolved offices of new jobs appear in the run summary.
 - A few firms use the posting's location label instead of its office list:
   - GovTech: its office list names teams.
   - Twitch: every posting lists the same placeholder office.
@@ -322,6 +322,7 @@ Lead, Senior, Mid, Junior, Intern, Graduate.
 
 ## Text safety
 
-- External text stays literal. Text starting with `=`, `+`, `-` or `@` is
-  escaped, and Full Refresh writes typed values.
-- Only the `url` column is a formula: a generated `HYPERLINK`.
+- Text from a posting is stored as it came. HTML escapes and stray spaces are
+  cleaned when the lists are sent.
+- A link is only sent to the site if it starts with `http://` or `https://`.
+- Telegram messages escape it, because they use HTML.

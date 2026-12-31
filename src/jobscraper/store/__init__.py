@@ -1,1 +1,1 @@
-"""The database that will replace the sheet, reached through the practice site."""
+"""The scraper's memory: a database reached through the practice site."""

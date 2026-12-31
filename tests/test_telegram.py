@@ -7,7 +7,7 @@ import pytest
 from jobscraper import telegram
 from jobscraper.models import Job
 
-_SHEET_URL = "https://docs.google.com/spreadsheets/d/test-sheet-id"
+_TRACKER_URL = "https://site.example.com/jobs"
 
 
 def _job(
@@ -20,7 +20,7 @@ def _job(
 
 
 def test_build_digest_text_is_none_without_new_jobs():
-    assert telegram.build_digest_text([], _SHEET_URL) is None
+    assert telegram.build_digest_text([], _TRACKER_URL) is None
 
 
 def test_build_digest_text_groups_jobs_by_area_with_data_first():
@@ -31,7 +31,7 @@ def test_build_digest_text_groups_jobs_by_area_with_data_first():
             _job("Software Engineer", tags=("general-software",)),
             _job("Data Analyst"),
         ],
-        _SHEET_URL,
+        _TRACKER_URL,
     )
     parts = ["4 new SG/HK role(s)", "<b>Data</b>", "<b>Software</b>", "<b>Infrastructure</b>", "<b>Trading</b>", "job tracker"]
     assert sorted(parts, key=text.index) == parts
@@ -41,7 +41,7 @@ def test_build_digest_text_groups_jobs_by_area_with_data_first():
 def test_build_digest_text_lists_a_job_once_under_its_first_tag():
     text = telegram.build_digest_text(
         [_job("Data Engineer, ML Platform", tags=("data-engineering", "ml-infrastructure", "backend"))],
-        _SHEET_URL,
+        _TRACKER_URL,
     )
     assert text.count("Data Engineer, ML Platform") == 1
     assert "<b>Data</b>\n" in text and "<b>AI</b>" not in text
@@ -58,7 +58,7 @@ def test_build_digest_text_lists_each_posting_with_its_title_linked():
             _job("Backend Engineer", board="Acme", tags=("backend",)),
             _job("Mobile Engineer", board="Beta", location="Hong Kong", tags=("mobile",)),
         ],
-        _SHEET_URL,
+        _TRACKER_URL,
     )
     assert 'Acme · <a href="https://example.com/1">Backend Engineer</a> (Singapore)' in text
     assert 'Beta · <a href="https://example.com/1">Mobile Engineer</a> (Hong Kong)' in text
@@ -73,7 +73,7 @@ def test_build_digest_text_keeps_only_postings_with_a_sg_or_hk_office():
                 _job("Jakarta Engineer", location="Jakarta, Indonesia"),
                 _job("Unknown Engineer", location=""),
             ],
-        _SHEET_URL,
+        _TRACKER_URL,
     )
     assert "1 new SG/HK role(s)" in text
     assert "Multi-office Engineer" in text
@@ -84,13 +84,13 @@ def test_build_digest_text_keeps_only_postings_with_a_sg_or_hk_office():
 
 def test_build_digest_text_is_none_when_no_posting_is_in_sg_or_hk():
     text = telegram.build_digest_text(
-        [_job("Data Analyst", location="Sydney, Australia")], _SHEET_URL
+        [_job("Data Analyst", location="Sydney, Australia")], _TRACKER_URL
     )
     assert text is None
 
 
 def test_build_digest_text_shows_an_unlinked_title_when_the_url_is_blank():
-    text = telegram.build_digest_text([_job("Data Analyst", url="")], _SHEET_URL)
+    text = telegram.build_digest_text([_job("Data Analyst", url="")], _TRACKER_URL)
     block = text.split("\n\n")[1]  # the Data section
     assert "Acme · Data Analyst (Singapore)" in block
     assert "<a " not in block
@@ -106,7 +106,7 @@ def test_build_digest_text_escapes_html_special_characters():
                     url='https://example.com/jobs?a=1&b="2"',
                 )
             ],
-        _SHEET_URL,
+        _TRACKER_URL,
     )
     assert "A&amp;B &lt;Co&gt;" in text
     assert "Data &lt;Analyst&gt;" in text
@@ -115,15 +115,15 @@ def test_build_digest_text_escapes_html_special_characters():
     assert "<Co>" not in text
 
 
-def test_build_digest_text_ends_with_a_link_to_the_spreadsheet():
-    text = telegram.build_digest_text([_job("Data Analyst")], _SHEET_URL)
-    assert f'<a href="{_SHEET_URL}">' in text.split("\n\n")[-1]
+def test_build_digest_text_ends_with_a_link_to_the_tracker():
+    text = telegram.build_digest_text([_job("Data Analyst")], _TRACKER_URL)
+    assert f'<a href="{_TRACKER_URL}">' in text.split("\n\n")[-1]
 
 
-def test_build_digest_text_escapes_quotes_in_the_sheet_url():
-    url = 'https://example.com/sheet?x="y"'
+def test_build_digest_text_escapes_quotes_in_the_tracker_url():
+    url = 'https://example.com/jobs?x="y"'
     text = telegram.build_digest_text([_job("Data Analyst")], url)
-    assert 'href="https://example.com/sheet?x=&quot;y&quot;"' in text
+    assert 'href="https://example.com/jobs?x=&quot;y&quot;"' in text
 
 
 def test_chunk_returns_whole_text_when_under_limit():
@@ -167,7 +167,7 @@ def test_build_digest_text_and_chunk_keep_every_message_self_describing():
     matching test_chunk_carries_a_section_header_into_every_continuation_chunk
     but through the real build_digest_text output."""
     jobs = [_job(f"Role {i}", board=f"Firm {i}") for i in range(50)]
-    text = telegram.build_digest_text(jobs, _SHEET_URL)
+    text = telegram.build_digest_text(jobs, _TRACKER_URL)
     chunks = telegram._chunk(text, limit=200)
     assert len(chunks) > 1
     body_chunks = [c for c in chunks if "Firm" in c]
@@ -187,7 +187,7 @@ def test_chunk_splits_cleanly_at_section_boundaries_across_areas():
             _job("ML Engineer", board="Beta", tags=("machine-learning",)),
             _job("Engineer", board="Gamma", location="Hong Kong", tags=("backend",)),
         ],
-        _SHEET_URL,
+        _TRACKER_URL,
     )
     chunks = telegram._chunk(text, limit=150)
     assert len(chunks) > 1
@@ -209,7 +209,7 @@ def test_send_digest_noop_when_not_configured(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fail)
     telegram.send_digest(
-        [_job("Data Analyst")], tracker_url=_SHEET_URL
+        [_job("Data Analyst")], tracker_url=_TRACKER_URL
     )  # must not raise
 
 
@@ -221,7 +221,7 @@ def test_send_digest_noop_when_nothing_new(monkeypatch):
         raise AssertionError("must not call requests.post with nothing new")
 
     monkeypatch.setattr(telegram.requests, "post", fail)
-    telegram.send_digest([], tracker_url=_SHEET_URL)  # must not raise
+    telegram.send_digest([], tracker_url=_TRACKER_URL)  # must not raise
 
 
 def test_send_digest_posts_with_chat_and_thread_and_html_parse_mode(monkeypatch):
@@ -241,7 +241,7 @@ def test_send_digest_posts_with_chat_and_thread_and_html_parse_mode(monkeypatch)
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_digest([_job("Data Analyst")], tracker_url=_SHEET_URL)
+    telegram.send_digest([_job("Data Analyst")], tracker_url=_TRACKER_URL)
 
     assert len(calls) == 1
     url, payload, timeout = calls[0]
@@ -250,7 +250,7 @@ def test_send_digest_posts_with_chat_and_thread_and_html_parse_mode(monkeypatch)
     assert payload["message_thread_id"] == 42
     assert payload["parse_mode"] == "HTML"
     assert "<b>Data</b>" in payload["text"]
-    assert _SHEET_URL in payload["text"]
+    assert _TRACKER_URL in payload["text"]
 
 
 def test_send_digest_omits_thread_id_when_unset(monkeypatch):
@@ -270,7 +270,7 @@ def test_send_digest_omits_thread_id_when_unset(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_digest([_job("Data Analyst")], tracker_url=_SHEET_URL)
+    telegram.send_digest([_job("Data Analyst")], tracker_url=_TRACKER_URL)
 
     assert "message_thread_id" not in calls[0]
 
@@ -285,7 +285,7 @@ def test_send_digest_swallows_a_send_failure(monkeypatch):
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
     telegram.send_digest(
-        [_job("Data Analyst")], tracker_url=_SHEET_URL
+        [_job("Data Analyst")], tracker_url=_TRACKER_URL
     )  # must not raise
 
 
@@ -308,7 +308,7 @@ def test_send_digest_sends_multiple_messages_when_over_the_limit(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_digest(many_jobs, tracker_url=_SHEET_URL)
+    telegram.send_digest(many_jobs, tracker_url=_TRACKER_URL)
 
     assert len(calls) > 1
     for text in calls:
@@ -330,7 +330,7 @@ def test_send_digest_stops_after_a_failed_chunk(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_digest(many_jobs, tracker_url=_SHEET_URL)  # must not raise
+    telegram.send_digest(many_jobs, tracker_url=_TRACKER_URL)  # must not raise
 
     assert len(calls) == 1  # stopped after the first failure, no retry storm
 
@@ -421,12 +421,12 @@ def test_check_connection_also_tests_the_new_companies_destination_when_set(
 
 
 def test_build_new_companies_text_is_none_when_no_firm_was_added():
-    assert telegram.build_new_companies_text({}, _SHEET_URL, 90) is None
+    assert telegram.build_new_companies_text({}, _TRACKER_URL, 90) is None
 
 
 def test_build_new_companies_text_groups_firms_under_sorted_company_type_headers():
     text = telegram.build_new_companies_text(
-        {"Visa": "Fintech", "Cohere": "AI Lab", "Adyen": "Fintech"}, _SHEET_URL, 90
+        {"Visa": "Fintech", "Cohere": "AI Lab", "Adyen": "Fintech"}, _TRACKER_URL, 90
     )
 
     assert text == (
@@ -435,12 +435,12 @@ def test_build_new_companies_text_groups_firms_under_sorted_company_type_headers
         "<b>Fintech</b>\nAdyen\nVisa\n\n"
         f"{telegram._TRACKER_EXPLAINER.format(total_firms=90)}\n\n"
         f"{telegram._TRACKER_PITCH}\n\n"
-        f'<a href="{_SHEET_URL}">See their open roles</a>'
+        f'<a href="{_TRACKER_URL}">See their open roles</a>'
     )
 
 
 def test_build_new_companies_text_explains_the_tracker_and_how_to_get_access():
-    text = telegram.build_new_companies_text({"Visa": "Fintech"}, _SHEET_URL, 91)
+    text = telegram.build_new_companies_text({"Visa": "Fintech"}, _TRACKER_URL, 91)
     assert "What's the job tracker?" in text
     assert "at 91 top-paying quant firms" in text
     assert "open to every member" in text
@@ -448,7 +448,7 @@ def test_build_new_companies_text_explains_the_tracker_and_how_to_get_access():
 
 
 def test_build_new_companies_text_uses_the_singular_for_one_firm():
-    text = telegram.build_new_companies_text({"Visa": "Fintech"}, _SHEET_URL, 90)
+    text = telegram.build_new_companies_text({"Visa": "Fintech"}, _TRACKER_URL, 90)
     assert text.startswith("\U0001f195 1 new company added to the job tracker\n")
 
 
@@ -470,7 +470,7 @@ def test_send_new_companies_noop_without_its_own_chat_even_if_the_digest_is_set(
         raise AssertionError("must not call requests.post when unconfigured")
 
     monkeypatch.setattr(telegram.requests, "post", fail)
-    telegram.send_new_companies({"Visa": "Fintech"}, tracker_url=_SHEET_URL, total_firms=90)
+    telegram.send_new_companies({"Visa": "Fintech"}, tracker_url=_TRACKER_URL, total_firms=90)
 
 
 def test_send_new_companies_noop_when_no_firm_was_added(monkeypatch):
@@ -481,7 +481,7 @@ def test_send_new_companies_noop_when_no_firm_was_added(monkeypatch):
         raise AssertionError("must not call requests.post with nothing new")
 
     monkeypatch.setattr(telegram.requests, "post", fail)
-    telegram.send_new_companies({}, tracker_url=_SHEET_URL, total_firms=90)
+    telegram.send_new_companies({}, tracker_url=_TRACKER_URL, total_firms=90)
 
 
 def test_send_new_companies_posts_to_its_own_chat_and_thread(monkeypatch):
@@ -503,7 +503,7 @@ def test_send_new_companies_posts_to_its_own_chat_and_thread(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_new_companies({"Visa": "Fintech"}, tracker_url=_SHEET_URL, total_firms=90)
+    telegram.send_new_companies({"Visa": "Fintech"}, tracker_url=_TRACKER_URL, total_firms=90)
 
     ((url, payload),) = calls
     assert url == "https://api.telegram.org/botsecret-token/sendMessage"
@@ -522,7 +522,7 @@ def test_send_new_companies_swallows_a_send_failure(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_new_companies({"Visa": "Fintech"}, tracker_url=_SHEET_URL, total_firms=90)  # must not raise
+    telegram.send_new_companies({"Visa": "Fintech"}, tracker_url=_TRACKER_URL, total_firms=90)  # must not raise
 
 
 def test_send_failure_reports_telegrams_description_without_the_token(monkeypatch):

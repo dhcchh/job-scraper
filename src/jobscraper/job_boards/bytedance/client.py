@@ -23,7 +23,7 @@ under the same IDs, and 21 more tracked ones under other IDs but the same
 title and near-identical text (2026-12-13). They stay TikTok's: this board
 fetches TikTok's listing for its cities and drops a posting that shares an
 ID or a title (`tiktok.client.title_key`) with one there, so no job is in
-the sheet twice. If that listing can't be fetched, the board fails rather
+the list twice. If that listing can't be fetched, the board fails rather
 than guess. Like TikTok's, the site posts one job under several IDs, and
 only the oldest posting of each title is kept (36 repeats among 227 tracked
 Singapore postings).

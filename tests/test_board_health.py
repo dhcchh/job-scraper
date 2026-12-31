@@ -5,24 +5,21 @@ import sys
 from jobscraper import board_health, config
 
 
-def test_board_health_imports_without_sheet_credentials():
+def test_board_health_imports_without_the_sites_settings():
     env = dict(os.environ, PYTHON_DOTENV_DISABLED="1")
-    env.pop("GOOGLE_SHEET_ID", None)
-    env.pop("GOOGLE_SERVICE_ACCOUNT_JSON", None)
+    env.pop("JOBS_URL", None)
+    env.pop("JOBS_KEY", None)
     result = subprocess.run([
         sys.executable, "-c",
         "from jobscraper import board_health, config; "
-        "assert config.GOOGLE_SHEET_ID == ''; "
-        "assert config.GOOGLE_SERVICE_ACCOUNT_JSON == ''",
+        "assert config.JOBS_URL == config.JOBS_KEY == ''",
     ], env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
 
-def test_health_checks_fetch_boards_without_a_sheet(monkeypatch):
+def test_health_checks_only_fetch_boards(monkeypatch):
     board = {"firm": "Acme", "token": "acme", "company_type": "Tech"}
     calls = []
-    monkeypatch.setattr(config, "GOOGLE_SHEET_ID", "")
-    monkeypatch.setattr(config, "GOOGLE_SERVICE_ACCOUNT_JSON", "")
     monkeypatch.setattr(board_health.fetchers, "board_sources", lambda: [
         ("greenhouse", [board], lambda *a, **kw: calls.append((a, kw)) or [])
     ])

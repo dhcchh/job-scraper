@@ -60,7 +60,7 @@ class BoardFetch:
     """One board's jobs, or the exception that failed it.
 
     A `PartialSnapshot` error comes with the jobs it could keep. Only the
-    daily scrape uses them, and only to append.
+    daily scrape uses them, and it closes nothing for that firm.
     """
 
     source: str
@@ -105,7 +105,7 @@ def fetch_boards(
         if retried.error is None:
             logger.info("%s[%s]: succeeded on retry", retried.source, retried.board["firm"])
         elif results[index].partial and not retried.partial:
-            continue  # the earlier partial snapshot still has postings to append
+            continue  # the earlier partial snapshot still has postings to use
         results[index] = retried
     return results
 

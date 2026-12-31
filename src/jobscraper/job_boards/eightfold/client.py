@@ -24,7 +24,7 @@ def fetch_eightfold_jobs(
 
     Millennium's listing has repeated a posting for hours at a time
     (2026-11-28, 12-07 and 12-13), the same ID on every refetch, so a
-    snapshot that repeats an ID is kept for appending only.
+    snapshot that repeats an ID can add jobs but not close any.
     """
     url = f"https://{board_slug}.eightfold.ai/api/apply/v2/jobs"
     return jobs_or_partial(

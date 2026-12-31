@@ -1,33 +1,25 @@
-"""Fetch configured boards, route jobs to sheet tabs, and prune closed posts."""
+"""Fetch the configured boards, save what changed, and tell the site and Telegram."""
 
+import dataclasses
 import datetime
 import logging
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Collection, Iterable, Mapping
 
 from jobscraper import config
 from jobscraper.alerts import send_alerts
 from jobscraper.cli import configure_logging, write_step_summary
 from jobscraper.coverage import coverage_markdown, unmatched_titles, unresolved_locations
-from jobscraper.enrichment.classify_region import tab_name
-from jobscraper.enrichment.classify_roles import CATEGORIES
+from jobscraper.enrichment.classify_region import is_excluded
+from jobscraper.enrichment.classify_roles import classify_job
 from jobscraper.job_boards import fetchers
 from jobscraper.models import Job
 from jobscraper.publish import publish
-from jobscraper.routing import JOB_TABS, route_job
-from jobscraper.sheets import prune_holds
-from jobscraper.sheets.supported_companies import sync_and_announce
-from jobscraper.sheets.writer import (
-    PrunePlan,
-    append_jobs,
-    apply_prune,
-    get_spreadsheet,
-    get_worksheet,
-    held_back_prunes,
-    plan_prune,
-)
-from jobscraper.store.update import summary_markdown as store_summary, update_store
-from jobscraper.telegram import send_digest
+from jobscraper.store import client
+from jobscraper.store.changes import Changes, changed_fields, plan_changes
+from jobscraper.store.holds import RELEASE_AFTER_DAYS
+from jobscraper.store.records import Key, StoredJob
+from jobscraper.telegram import send_digest, send_new_companies
 
 logger = logging.getLogger(__name__)
 
@@ -35,200 +27,95 @@ logger = logging.getLogger(__name__)
 # duplicate-ID failure on 2026-10-17 cleared on a run three minutes later.
 BOARD_RETRY_DELAY_SECONDS = 60
 
+_BACKUP_WEEKDAY = 6  # Sunday
+
+
+@dataclasses.dataclass(slots=True)
+class Fetched:
+    """What the boards answered."""
+
+    total_boards: int
+    jobs: list[Job] = dataclasses.field(default_factory=list)
+    answered_boards: int = 0
+    answered: set[str] = dataclasses.field(default_factory=set)
+    failed: dict[str, str] = dataclasses.field(default_factory=dict)  # firm -> reason
+    partial: dict[str, str] = dataclasses.field(default_factory=dict)  # firm -> reason
+
+    @property
+    def complete_firms(self) -> set[str]:
+        """Any failed or partial token makes that firm's jobs unsafe to close."""
+        return self.answered - self.failed.keys() - self.partial.keys()
+
 
 def run() -> None:
-    spreadsheet = get_spreadsheet()
-    logger.info(
-        "writing to spreadsheet %r (%s)", spreadsheet.title, spreadsheet.url
-    )
-    sync_and_announce(spreadsheet)
-
-    board_sources = fetchers.selected_board_sources()
-
-    all_jobs: list[Job] = []
-    succeeded_firms: set[str] = set()
-    failed_firms: dict[str, str] = {}
-    partial_firms: dict[str, str] = {}
-    succeeded_entries = 0
-    for result in fetchers.fetch_boards(
-        board_sources, retry_failed_after=BOARD_RETRY_DELAY_SECONDS
-    ):
-        firm = result.board["firm"]
-        if result.partial:
-            logger.warning(
-                "%s[%s]: incomplete snapshot (%s); appending its %d posting(s) "
-                "but pruning none of the firm's rows",
-                result.source,
-                firm,
-                result.error,
-                len(result.jobs),
-            )
-            reason = f"{result.source}: {fetchers.describe_error(result.error)}"
-            partial_firms[firm] = (
-                f"{partial_firms[firm]}; {reason}" if firm in partial_firms else reason
-            )
-            all_jobs.extend(result.jobs)
-            continue
-        if result.error is not None:
-            logger.error(
-                "%s[%s]: failed to fetch after retries, skipping this "
-                "board for the rest of the run",
-                result.source,
-                firm,
-                exc_info=result.error,
-            )
-            reason = f"{result.source}: {fetchers.describe_error(result.error)}"
-            failed_firms[firm] = (
-                f"{failed_firms[firm]}; {reason}" if firm in failed_firms else reason
-            )
-            continue
-        all_jobs.extend(result.jobs)
-        succeeded_firms.add(firm)
-        succeeded_entries += 1
-
-    total_boards = sum(len(boards) for _source, boards, _fetch in board_sources)
-
-    # Any failed or partial token makes that firm's postings unsafe to prune.
-    fetched_firms = succeeded_firms - failed_firms.keys() - partial_firms.keys()
-
-    logger.info(
-        "fetched %d jobs total across %d/%d board(s)%s%s",
-        len(all_jobs),
-        succeeded_entries,
-        total_boards,
-        f" -- failed: {', '.join(sorted(failed_firms))}" if failed_firms else "",
-        f" -- partial: {', '.join(sorted(partial_firms))}" if partial_firms else "",
-    )
-
-    jobs_by_tab: dict[str, list[Job]] = {tab: [] for tab in JOB_TABS}
-    noise_jobs: list[Job] = []
-    excluded_count = 0
-    for job in all_jobs:
-        tab, category = route_job(job)
-        if tab is not None:
-            jobs_by_tab[tab].append(job)
-        elif category is None:
-            noise_jobs.append(job)
-        else:
-            excluded_count += 1
-
-    logger.info(
-        "classified %d job(s) across %d tab(s), filtered %d as noise, "
-        "%d as excluded-country",
-        len(all_jobs) - len(noise_jobs) - excluded_count,
-        len(jobs_by_tab),
-        len(noise_jobs),
-        excluded_count,
-    )
-
-    prune_plans: dict[str, PrunePlan] = {
-        tab: plan_prune(
-            get_worksheet(spreadsheet, tab), tab_jobs, fetched_boards=fetched_firms
+    config.require_site()
+    # First, so that a run that can't save anything stops before it fetches.
+    state = client.read_state()
+    logger.info("database: %d open job(s)", len(state.jobs))
+    if not state.jobs and not config.QUIET:
+        raise RuntimeError(
+            "the database has no open jobs, so every posting would be announced "
+            "as new. If that's expected, run again with QUIET=true"
         )
-        for tab, tab_jobs in jobs_by_tab.items()
-    }
+    companies = _announce_companies(state.companies)
+    state = dataclasses.replace(state, companies=companies)
 
-    # Check the whole existing footprint before any job tab is changed.
-    fetched_counts = Counter(job.board for job in all_jobs)
-    tripped: dict[str, str] = {}
-    for firm, reason in held_back_prunes(
-        prune_plans.values(), fetched_counts=fetched_counts
-    ).items():
-        if firm in config.FORCE_PRUNE_FIRMS:
-            logger.warning("prune guard overridden for %s: %s", firm, reason)
-        else:
-            tripped[firm] = reason
-    holds_tab = prune_holds.load_holds(spreadsheet)
-    review = prune_holds.review_holds(
-        holds_tab.holds,
-        tripped,
-        prune_plans.values(),
-        fetched_counts,
-        evaluated=fetched_firms,
-        today=_today(),
+    fetched = _fetch_boards()
+    tracked, noise, excluded_count = _sort_out(fetched.jobs)
+    today = _today()
+    changes = plan_changes(
+        state,
+        tracked,
+        Counter(job.board for job in fetched.jobs),
+        # A firm that's no longer configured is never fetched, so its jobs
+        # only close when it's named here.
+        fetched.complete_firms | (config.FORCE_PRUNE_FIRMS - config.company_type_by_firm().keys()),
+        today,
+        forced=config.FORCE_PRUNE_FIRMS,
     )
-    for firm, reason in review.released.items():
-        logger.warning("prune released automatically for %s: %s", firm, reason)
-    for firm, reason in review.held_back.items():
-        logger.warning("prune held back for %s: %s", firm, reason)
-    held_back = review.held_back
-
-    newly_appended_by_tab: dict[str, list[Job]] = {}
-    for tab, plan in prune_plans.items():
-        newly_appended_by_tab[tab] = append_jobs(
-            plan.worksheet,
-            [job for job in jobs_by_tab[tab] if job.board not in held_back],
-            existing_keys=plan.keys,
-        )
-    # Reread a tab that got appends: preserved sort settings may have moved
-    # its rows. An untouched tab's plan still holds.
-    prune_plans = {
-        tab: (
-            plan_prune(plan.worksheet, jobs_by_tab[tab], fetched_firms)
-            if newly_appended_by_tab[tab]
-            else plan
-        )
-        for tab, plan in prune_plans.items()
-    }
-
-    tab_stats: dict[str, tuple[int, int, int]] = {}
-    for tab, plan in prune_plans.items():
-        pruned = apply_prune(plan, held_back)
-        tab_stats[tab] = (len(jobs_by_tab[tab]), len(newly_appended_by_tab[tab]), pruned)
-
-    markdown = _build_summary_markdown(
-        spreadsheet_title=spreadsheet.title,
-        spreadsheet_url=spreadsheet.url,
-        succeeded_entries=succeeded_entries,
-        failed_firms=failed_firms,
-        total_boards=total_boards,
-        total_jobs=len(all_jobs),
-        noise_count=len(noise_jobs),
-        excluded_count=excluded_count,
-        tab_stats=tab_stats,
-        held_back=held_back,
-        released=review.released,
-        partial_firms=partial_firms,
-    )
-    locations = unresolved_locations(
-        job for jobs in newly_appended_by_tab.values() for job in jobs
-    )
-    titles = unmatched_titles(noise_jobs)
+    for firm, reason in changes.released.items():
+        logger.warning("released automatically: %s: %s", firm, reason)
+    for firm, reason in changes.held_back.items():
+        logger.warning("held back: %s: %s", firm, reason)
+    # If this fails, nothing is announced, because the next run finds the
+    # same jobs again.
+    written = client.save(changes)
     logger.info(
-        "coverage: %d unresolved office(s) in new rows, %d unmatched title phrase(s)",
-        len(locations),
-        len(titles),
+        "database: %d added, %d updated %s, %d closed; %d row(s) written",
+        len(changes.added),
+        len(changes.updated),
+        changed_fields(changes, state),
+        len(changes.closed),
+        written,
     )
-    write_step_summary(markdown + coverage_markdown(locations, titles))
+    state = changes.applied_to(state)
 
-    # Both only cover Singapore and Hong Kong, which are PAC.
-    new_pac_jobs = [
-        job
-        for category, _keywords in CATEGORIES
-        for job in newly_appended_by_tab.get(tab_name(category, "PAC"), [])
-    ]
-    send_digest(new_pac_jobs, tracker_url=config.tracker_url(spreadsheet.url))
-    send_alerts(new_pac_jobs, spreadsheet_url=spreadsheet.url)
-    # Last, so a failed write here can't stop the summary or the alerts. If
-    # it fails, the next run counts from the holds as they were.
-    prune_holds.save_holds(spreadsheet, holds_tab, review.holds)
+    new_jobs = [tracked[job.key] for job in changes.added]
+    write_step_summary(
+        _summary_markdown(fetched, changes, len(noise), excluded_count, state.jobs.values())
+        + coverage_markdown(unresolved_locations(new_jobs), unmatched_titles(noise))
+    )
 
     problems = []
-    # The database that will replace the sheet gets the same run, and the site
-    # shows what it holds. If this fails, the sheet and the digest are done,
-    # and the site keeps its last lists and says how old they are.
+    # The jobs are saved. If this fails, the site keeps its last lists and
+    # says how old they are, and the next run sends them again.
     try:
-        update = update_store(all_jobs, fetched_firms, _today())
-        if update is not None:
-            write_step_summary(store_summary(update.changes))
-            publish(update.state.jobs.values())
+        publish(state.jobs.values())
+        if today.weekday() == _BACKUP_WEEKDAY:
+            client.save_backup(state, today)
     except Exception as exc:
-        logger.exception("database or site: not updated")
-        problems.append(f"database or site not updated: {exc}")
-    if failed_firms:
-        problems.append("failed board fetches: " + _with_reasons(failed_firms))
-    if held_back:
-        problems.append("prune held back for: " + _with_reasons(held_back))
+        logger.exception("site or backup: not updated")
+        problems.append(f"site or backup not updated: {exc}")
+    # After the site, so that members who follow the link find the new jobs.
+    if config.QUIET:
+        logger.info("quiet: %d new job(s) not announced", len(new_jobs))
+    else:
+        send_digest(new_jobs, tracker_url=config.tracker_url())
+        send_alerts(new_jobs, tracker_url=config.tracker_url())
+    if fetched.failed:
+        problems.append("failed board fetches: " + _with_reasons(fetched.failed))
+    if changes.held_back:
+        problems.append("held back: " + _with_reasons(changes.held_back))
     if problems:
         raise RuntimeError("scrape completed with " + "; ".join(problems))
 
@@ -241,105 +128,173 @@ def _with_reasons(reasons: Mapping[str, str]) -> str:
     return ", ".join(f"{firm} ({reason})" for firm, reason in sorted(reasons.items()))
 
 
-def _build_summary_markdown(
-    *,
-    spreadsheet_title: str,
-    spreadsheet_url: str,
-    succeeded_entries: int,
-    failed_firms: Mapping[str, str],
-    total_boards: int,
-    total_jobs: int,
+def _announce_companies(announced: Mapping[str, str]) -> dict[str, str]:
+    """Save and announce the configured firms that weren't covered before.
+
+    Returns every announced firm, including those no longer configured. They
+    are saved first: a lost message is better than one on every run.
+    """
+    configured = config.company_type_by_firm()
+    changed = {
+        firm: company_type
+        for firm, company_type in configured.items()
+        if announced.get(firm) != company_type
+    }
+    if changed:
+        client.save_companies(changed)
+    new = {firm: kind for firm, kind in changed.items() if firm not in announced}
+    # In an empty database every firm is new, which isn't news.
+    if announced and new:
+        logger.info("companies: newly added: %s", ", ".join(sorted(new)))
+        send_new_companies(
+            new, tracker_url=config.tracker_url(), total_firms=len(configured)
+        )
+    return {**announced, **changed}
+
+
+def _fetch_boards() -> Fetched:
+    """Fetch every selected board, and note which firms can't be trusted whole."""
+    sources = fetchers.selected_board_sources()
+    fetched = Fetched(sum(len(boards) for _source, boards, _fetch in sources))
+    for result in fetchers.fetch_boards(
+        sources, retry_failed_after=BOARD_RETRY_DELAY_SECONDS
+    ):
+        firm = result.board["firm"]
+        if result.partial:
+            logger.warning(
+                "%s[%s]: incomplete snapshot (%s); using its %d posting(s) but "
+                "closing none of the firm's jobs",
+                result.source,
+                firm,
+                result.error,
+                len(result.jobs),
+            )
+            _note(fetched.partial, firm, result)
+            fetched.jobs.extend(result.jobs)
+        elif result.error is not None:
+            logger.error(
+                "%s[%s]: failed to fetch after retries, skipping this "
+                "board for the rest of the run",
+                result.source,
+                firm,
+                exc_info=result.error,
+            )
+            _note(fetched.failed, firm, result)
+        else:
+            fetched.jobs.extend(result.jobs)
+            fetched.answered.add(firm)
+            fetched.answered_boards += 1
+    logger.info(
+        "fetched %d jobs total across %d/%d board(s)%s%s",
+        len(fetched.jobs),
+        fetched.answered_boards,
+        fetched.total_boards,
+        _named(" -- failed: ", fetched.failed),
+        _named(" -- partial: ", fetched.partial),
+    )
+    return fetched
+
+
+def _note(reasons: dict[str, str], firm: str, result: fetchers.BoardFetch) -> None:
+    """Add a board's error to its firm's, which may have several boards."""
+    reason = f"{result.source}: {fetchers.describe_error(result.error)}"
+    reasons[firm] = f"{reasons[firm]}; {reason}" if firm in reasons else reason
+
+
+def _sort_out(jobs: Iterable[Job]) -> tuple[dict[Key, Job], list[Job], int]:
+    """Split postings into those to track, noise, and how many are excluded by country."""
+    tracked: dict[Key, Job] = {}
+    noise: list[Job] = []
+    excluded = 0
+    for job in jobs:
+        if classify_job(job) is None:
+            noise.append(job)
+        elif is_excluded(job.location):
+            excluded += 1
+        else:
+            tracked.setdefault((job.board, job.job_id), job)
+    logger.info(
+        "tracking %d job(s), filtered %d as noise, %d as excluded-country",
+        len(tracked),
+        len(noise),
+        excluded,
+    )
+    return tracked, noise, excluded
+
+
+def _named(label: str, firms: Collection[str]) -> str:
+    return label + ", ".join(sorted(firms)) if firms else ""
+
+
+def _summary_markdown(
+    fetched: Fetched,
+    changes: Changes,
     noise_count: int,
     excluded_count: int,
-    tab_stats: dict[str, tuple[int, int, int]],
-    held_back: Mapping[str, str] | None = None,
-    released: Mapping[str, str] | None = None,
-    partial_firms: Mapping[str, str] | None = None,
+    open_jobs: Collection[StoredJob],
 ) -> str:
     """Build the GitHub Actions run summary."""
-    held_back = held_back or {}
-    released = released or {}
-    partial_firms = partial_firms or {}
-    total_appended = sum(appended for _count, appended, _pruned in tab_stats.values())
-    total_pruned = sum(pruned for _count, _appended, pruned in tab_stats.values())
-
+    blank = Counter(
+        field.name
+        for job in open_jobs
+        for field in dataclasses.fields(StoredJob)
+        # Most firms' descriptions are never kept.
+        if field.name != "description" and not getattr(job, field.name).strip()
+    )
     lines = [
         "## Job scraper run: "
-        + ("partial failure" if failed_firms or held_back else "success"),
+        + ("partial failure" if fetched.failed or changes.held_back else "success"),
         "",
-        f"Spreadsheet: [{spreadsheet_title}]({spreadsheet_url})",
-        "",
-        f"- Boards fetched: {succeeded_entries}/{total_boards}"
-        + (f" -- failed: {', '.join(sorted(failed_firms))}" if failed_firms else "")
-        + (f" -- partial: {', '.join(sorted(partial_firms))}" if partial_firms else ""),
-        f"- Jobs fetched: {total_jobs} ({noise_count} filtered as noise, "
+        f"- Boards fetched: {fetched.answered_boards}/{fetched.total_boards}"
+        + _named(" -- failed: ", fetched.failed)
+        + _named(" -- partial: ", fetched.partial),
+        f"- Jobs fetched: {len(fetched.jobs)} ({noise_count} filtered as noise, "
         f"{excluded_count} excluded by country)",
-        f"- Appended: {total_appended} new row(s)",
-        f"- Pruned: {total_pruned} closed posting(s)"
-        + (f" -- held back for: {', '.join(sorted(held_back))}" if held_back else ""),
-        "",
-        "| Tab | Jobs this run | Appended | Pruned |",
-        "| --- | ---: | ---: | ---: |",
+        f"- Added: {len(changes.added)}",
+        f"- Updated: {len(changes.updated)}",
+        f"- Closed: {len(changes.closed)}" + _named(" -- held back for: ", changes.held_back),
+        f"- Open now: {len(open_jobs)}",
+        "- Blank in open jobs: "
+        + (", ".join(f"{name} {count}" for name, count in blank.most_common()) or "nothing"),
     ]
-    for tab, (job_count, appended, pruned) in sorted(tab_stats.items()):
-        lines.append(f"| {tab} | {job_count} | {appended} | {pruned} |")
-
-    if failed_firms:
-        lines += [
-            "",
-            "### Failed boards",
-            "",
-            "These boards failed again on a delayed retry. Their firms' rows were "
-            "kept, and nothing was appended or pruned for them. A one-off failure "
-            "usually clears on the next run. If a board fails several runs in a "
-            "row, check its token and whether the firm changed provider.",
-            "",
-        ]
-        lines += [f"- {firm}: {reason}" for firm, reason in sorted(failed_firms.items())]
-
-    if held_back:
-        lines += [
-            "",
-            "### Prune held back",
-            "",
-            "These firms' existing rows were kept and new rows were held back: "
-            "the drop looks more "
-            "like a broken fetch than real closures. A board that keeps returning "
-            "0 postings may have moved to another provider or stopped listing "
-            "jobs. If the closures are real, "
-            'rerun "Daily Scrape (Append)" with `force_prune_firms` set to the '
-            "firm name(s).",
-            "",
-        ]
-        lines += [f"- {firm}: {reason}" for firm, reason in sorted(held_back.items())]
-
-    if released:
-        lines += [
-            "",
-            "### Prune released automatically",
-            "",
-            "These firms were held back on "
-            f"{prune_holds.RELEASE_AFTER_DAYS} different days with the same "
-            "rows missing each time, so the drop was treated as real: their "
-            "closed rows were pruned and their new postings appended.",
-            "",
-        ]
-        lines += [f"- {firm}: {reason}" for firm, reason in sorted(released.items())]
-
-    if partial_firms:
-        lines += [
-            "",
-            "### Partial snapshots",
-            "",
-            "These boards listed a posting twice, so another posting may "
-            "be missing. Their new postings were appended, but none of their "
-            "firms' rows were pruned. This doesn't fail the run. The weekly "
-            "Board Health Check still fails on it, so a board that keeps "
-            "doing this shows up there.",
-            "",
-        ]
-        lines += [f"- {firm}: {reason}" for firm, reason in sorted(partial_firms.items())]
-
+    sections = (
+        (
+            "Failed boards",
+            "These boards failed again on a delayed retry. Their firms' jobs were "
+            "kept, and nothing was closed for them. A one-off failure usually "
+            "clears on the next run. If a board fails several runs in a row, check "
+            "its token and whether the firm changed provider.",
+            fetched.failed,
+        ),
+        (
+            "Held back",
+            "Nothing was added, updated or closed for these firms: the drop looks "
+            "more like a broken fetch than real closures. A board that keeps "
+            "returning 0 postings may have moved to another provider or stopped "
+            "listing jobs. If the closures are real, rerun Daily Scrape with "
+            "`force_prune_firms` set to the firm name(s).",
+            changes.held_back,
+        ),
+        (
+            "Released automatically",
+            f"These firms were held back on {RELEASE_AFTER_DAYS} different days with "
+            "the same jobs missing each time, so the drop was treated as real: "
+            "those jobs were closed and new postings added.",
+            changes.released,
+        ),
+        (
+            "Partial snapshots",
+            "These boards listed a posting twice, so another posting may be "
+            "missing. Their postings were used, but none of their firms' jobs were "
+            "closed. This doesn't fail the run. The weekly Board Health Check still "
+            "fails on it, so a board that keeps doing this shows up there.",
+            fetched.partial,
+        ),
+    )
+    for title, explanation, reasons in sections:
+        if reasons:
+            lines += ["", f"### {title}", "", explanation, ""]
+            lines += [f"- {firm}: {reason}" for firm, reason in sorted(reasons.items())]
     return "\n".join(lines) + "\n"
 
 

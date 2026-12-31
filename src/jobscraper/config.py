@@ -49,19 +49,11 @@ def company_type_by_firm() -> dict[str, str]:
     }
 
 
-def require_sheet_credentials() -> None:
-    """Validate sheet settings only for commands that actually open a sheet."""
-    missing = [
-        name for name in ("GOOGLE_SHEET_ID", "GOOGLE_SERVICE_ACCOUNT_JSON")
-        if not globals()[name]
-    ]
+def require_site() -> None:
+    """Check the site's settings, only for commands that read or change its jobs."""
+    missing = [name for name in ("JOBS_URL", "JOBS_KEY") if not globals()[name]]
     if missing:
-        raise ValueError("Missing required sheet settings: " + ", ".join(missing))
-
-
-GOOGLE_SHEET_ID: str = os.environ.get("GOOGLE_SHEET_ID", "")
-GOOGLE_SHEET_TITLE: str | None = os.environ.get("GOOGLE_SHEET_TITLE") or None
-GOOGLE_SERVICE_ACCOUNT_JSON: str = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON", "")
+        raise ValueError("Missing required settings: " + ", ".join(missing))
 
 
 def _optional_int(name: str) -> int | None:
@@ -82,15 +74,15 @@ TELEGRAM_COMPANIES_THREAD_ID: int | None = _optional_int("TELEGRAM_COMPANIES_THR
 TELEGRAM_DM_CHAT_ID: int | None = _optional_int("TELEGRAM_DM_CHAT_ID")
 
 
-# The practice site that shows the jobs to members (publish.py), and the key
-# that lets this project send them.
+# The practice site, which shows the jobs to members and keeps them in a
+# database for this project (store/), and the key that lets it in.
 JOBS_URL: str = os.environ.get("JOBS_URL", "").rstrip("/")
 JOBS_KEY: str = os.environ.get("JOBS_KEY", "")
 
 
-def tracker_url(sheet_url: str) -> str:
-    """Where members look through the jobs: the site, or the sheet without one."""
-    return f"{JOBS_URL}/jobs" if JOBS_URL else sheet_url
+def tracker_url() -> str:
+    """Where members look through the jobs."""
+    return f"{JOBS_URL}/jobs"
 
 
 def _optional_set(name: str) -> frozenset[str]:
@@ -99,11 +91,16 @@ def _optional_set(name: str) -> frozenset[str]:
     return frozenset(item.strip() for item in items if item.strip())
 
 
-# Firms whose prune guard (sheets.writer.held_back_prunes) is bypassed for
-# this run, after confirming their closures are real.
+# Firms whose jobs may all close in this run, after confirming that it's real.
+# It lets a held firm through (store.holds.sudden_drops), and closes the jobs
+# of one that's no longer configured.
 FORCE_PRUNE_FIRMS: frozenset[str] = _optional_set("FORCE_PRUNE_FIRMS")
 
-# When non-empty, only fetch and append jobs for these firms (all others are
+# Save new jobs without announcing them: after a rule change that lets in jobs
+# that have been open for a while, or to fill an empty database.
+QUIET: bool = os.environ.get("QUIET", "").strip().lower() in ("1", "true", "yes")
+
+# When non-empty, only fetch jobs for these firms (all others are
 # skipped). Used by the daily-scrape workflow on TOML pushes to run only the
 # firms with added or modified board entries.
 ONLY_FIRMS: frozenset[str] = _optional_set("ONLY_FIRMS")

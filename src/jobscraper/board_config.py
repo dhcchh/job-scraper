@@ -6,16 +6,15 @@ from pathlib import Path
 from typing import TypedDict
 
 
-# Each provider's name in the sheet's source column. Clients stamp it on
-# every job and Full Refresh rewrites rows from it, and provider-specific
-# classifier rules are keyed by it, so all three read this one table.
+# Each provider's name in a job's `source`. Clients stamp it on every job and
+# provider-specific classifier rules are keyed by it, so both read this table.
 PROVIDER_LABELS: dict[str, str] = {
     "greenhouse": "Greenhouse",
     "lever": "Lever",
     "ashby": "Ashby",
     "smartrecruiters": "SmartRecruiters",
     "eightfold": "Eightfold",
-    # The same vendor's newer search API, so the sheet names it the same.
+    # The same vendor's newer search API, so jobs name it the same.
     "eightfold_pcsx": "Eightfold",
     "recruitee": "Recruitee",
     "amazon": "Amazon",

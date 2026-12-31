@@ -42,7 +42,7 @@ def is_alert_match(job: Job) -> bool:
     """Whether a posting is a data-engineering role with a SG/HK office.
 
     `classify_job` applies the shared noise vetoes (recruiters, solutions
-    architects, ...), so a title the sheet drops never alerts.
+    architects, ...), so a title the scrape drops never alerts.
     """
     return (
         _is_data_engineering_title(job.title)
@@ -87,7 +87,7 @@ def _format_jd(jd: str) -> str:
     return _escape("\n".join(lines))
 
 
-def send_alerts(jobs: list[Job], spreadsheet_url: str) -> None:
+def send_alerts(jobs: list[Job], tracker_url: str) -> None:
     """Best-effort DM each matching posting, capped per run."""
     if not config.TELEGRAM_BOT_TOKEN or not config.TELEGRAM_DM_CHAT_ID:
         logger.debug("alerts: not configured, skipping")
@@ -113,7 +113,7 @@ def send_alerts(jobs: list[Job], spreadsheet_url: str) -> None:
         time.sleep(_PAUSE_SECONDS)
         send_chunks(
             f"+{overflow} more matching role(s) this run: "
-            f'<a href="{_escape(spreadsheet_url, quote=True)}">see the sheet</a>',
+            f'<a href="{_escape(tracker_url, quote=True)}">see all jobs</a>',
             config.TELEGRAM_DM_CHAT_ID,
             None,
             label="alerts",

@@ -25,7 +25,7 @@ ToJob = Callable[[dict, str, str, datetime.date], Job]
 class PartialSnapshot(IncompleteBoardResponse):
     """A board's postings from a snapshot that may be missing some.
 
-    The daily scrape appends `jobs` but prunes none of the firm's rows.
+    The daily scrape uses `jobs` but closes none of the firm's.
     Every other command treats the board as failed.
     """
 

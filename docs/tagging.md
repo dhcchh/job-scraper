@@ -1,13 +1,11 @@
 # Job tags
 
-Tags say what a job works on. They replace the five role categories on the
-practice site and in Telegram.
+Tags say what a job works on. Members see them on the site and in Telegram.
 
 - The scrape tags every board while it still has the descriptions, and stores
   the tags in the [database](../README.md#database).
 - Members choose an area and any of its tags on the site.
 - The Telegram digest lists a job once, under the area of its first tag.
-- Only the sheet still goes by role, until the database replaces it.
 
 - Rules: [`classify_tags.py`](../src/jobscraper/enrichment/classify_tags.py)
 - Tests: `tests/enrichment/test_classify_tags.py`

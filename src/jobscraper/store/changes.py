@@ -3,12 +3,10 @@
 import dataclasses
 import datetime
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Mapping
 
 from jobscraper.models import Job
-from jobscraper.routing import route_job
-from jobscraper.sheets.prune_holds import Hold, review_holds
-from jobscraper.sheets.writer import PrunePlan, held_back_prunes
+from jobscraper.store.holds import Hold, review_holds, sudden_drops
 from jobscraper.store.records import Key, State, StoredJob
 
 # The free plan's 100,000 writes a day are shared with the members' data, so
@@ -37,51 +35,52 @@ class Changes:
 
 def plan_changes(
     state: State,
-    fetched: Iterable[Job],
-    fetched_firms: Collection[str],
+    tracked: Mapping[Key, Job],
+    fetched_counts: Mapping[str, int],
+    closable: Collection[str],
     today: datetime.date,
     forced: Collection[str] = (),
 ) -> Changes:
     """Compare a run's postings with the stored jobs.
 
-    `fetched_firms` are those whose every board answered in full. Only their
-    jobs can close, because a posting missing from a failed or partial board
-    proves nothing. A firm that lost most of its jobs at once is held: none
-    of its jobs are added, updated or closed.
+    `tracked` are the postings that belong here, and `fetched_counts` how
+    many each firm listed in all. `closable` are the firms whose every board
+    answered in full. Only their jobs can close, because a posting missing
+    from a failed or partial board proves nothing. A firm that lost most of
+    its jobs at once is held, unless it's `forced`: none of its jobs are
+    added, updated or closed.
     """
-    if not state.jobs:
-        raise RuntimeError("the database has no jobs; copy the sheet into it first")
-
-    fetched = list(fetched)
-    current: dict[Key, StoredJob] = {}
-    for job in fetched:
-        if route_job(job).tab is not None:
-            current.setdefault((job.board, job.job_id), StoredJob.from_job(job))
-
-    missing = [
-        key for key in state.jobs if key[0] in fetched_firms and key not in current
-    ]
-    plan = _prune_plan(state, missing)
-    counts = Counter(job.board for job in fetched)
-    tripped = {
+    missing: dict[str, set[str]] = {}
+    for firm, job_id in state.jobs.keys() - tracked.keys():
+        if firm in closable:
+            missing.setdefault(firm, set()).add(job_id)
+    open_counts = Counter(firm for firm, _job_id in state.jobs)
+    drops = {
         firm: reason
-        for firm, reason in held_back_prunes([plan], counts).items()
+        for firm, reason in sudden_drops(missing, open_counts, fetched_counts).items()
         if firm not in forced
     }
-    review = review_holds(state.holds, tripped, [plan], counts, fetched_firms, today)
+    review = review_holds(
+        state.holds, drops, missing, open_counts, fetched_counts, closable, today
+    )
 
     added, updated = [], []
-    for key, job in current.items():
+    for key, job in tracked.items():
         if key[0] in review.held_back:
             continue
-        stored = state.jobs.get(key)
+        new, stored = StoredJob.from_job(job), state.jobs.get(key)
         if stored is None:
-            added.append(job)
+            added.append(new)
             continue
-        job = dataclasses.replace(job, found=stored.found)
-        if job != stored:
-            updated.append(job)
-    closed = [key for key in missing if key[0] not in review.held_back]
+        new = dataclasses.replace(new, found=stored.found)
+        if new != stored:
+            updated.append(new)
+    closed = [
+        (firm, job_id)
+        for firm, job_ids in sorted(missing.items())
+        if firm not in review.held_back
+        for job_id in sorted(job_ids)
+    ]
 
     total = len(added) + len(updated) + len(closed)
     if total > MAX_CHANGED_JOBS:
@@ -91,20 +90,6 @@ def plan_changes(
         )
     return Changes(
         added, updated, closed, review.holds, review.held_back, review.released
-    )
-
-
-def _prune_plan(state: State, missing: Iterable[Key]) -> PrunePlan:
-    """Describe the missing jobs the way the sheet's guard and holds expect."""
-    job_ids: dict[str, set[str]] = {}
-    for firm, job_id in missing:
-        job_ids.setdefault(firm, set()).add(job_id)
-    return PrunePlan(
-        worksheet=None,
-        closed_rows={firm: list(range(len(ids))) for firm, ids in job_ids.items()},
-        tracked_counts=Counter(firm for firm, _job_id in state.jobs),
-        keys=frozenset(state.jobs),
-        closed_job_ids={firm: frozenset(ids) for firm, ids in job_ids.items()},
     )
 
 

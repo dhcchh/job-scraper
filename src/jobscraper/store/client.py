@@ -16,8 +16,8 @@ from collections.abc import Iterable, Mapping, Sequence
 import requests
 
 from jobscraper import config
-from jobscraper.sheets.prune_holds import Hold
 from jobscraper.store.changes import Changes
+from jobscraper.store.holds import Hold
 from jobscraper.store.records import FIELDS, State, StoredJob
 
 logger = logging.getLogger(__name__)
@@ -29,10 +29,6 @@ PIECE = 500
 MAX_PIECE_BYTES = 800_000
 _RETRY_WAITS = (5, 20)
 _TIMEOUT_SECONDS = 30
-
-
-def is_configured() -> bool:
-    return bool(config.JOBS_URL and config.JOBS_KEY)
 
 
 def read_state() -> State:
@@ -68,12 +64,6 @@ def save(changes: Changes) -> int:
     last = pieces.pop() if pieces and fits else []
     written = sum(_send(put=piece) for piece in pieces)
     return written + _send(put=last, close=changes.closed, holds=changes.holds)
-
-
-def save_state(state: State) -> int:
-    """Fill the database from another store."""
-    written = sum(_send(put=piece) for piece in _pieces(list(state.jobs.values())))
-    return written + _send(holds=state.holds, companies=state.companies)
 
 
 def save_companies(companies: Mapping[str, str]) -> int:
@@ -137,7 +127,7 @@ def _hold_row(hold: Hold) -> list[object]:
         hold.first_held.isoformat(),
         hold.last_held.isoformat(),
         hold.days_held,
-        _json(sorted(hold.missing_job_ids or ())),
+        _json(sorted(hold.missing_job_ids)),
     ]
 
 
@@ -148,8 +138,7 @@ def _read_hold(row: list) -> Hold:
         datetime.date.fromisoformat(first_held),
         datetime.date.fromisoformat(last_held),
         days_held,
-        # No IDs means they weren't known, which starts the hold again.
-        frozenset(json.loads(missing)) or None,
+        frozenset(json.loads(missing)),
     )
 
 
