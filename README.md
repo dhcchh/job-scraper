@@ -168,7 +168,15 @@ Members search the jobs on a separate, private site. `publish.py` sends it every
 
 ## Database
 
-The scraper's memory is a Cloudflare D1 database behind the site: the jobs, the firms held back, and the companies announced.
+The scraper's memory is a Cloudflare D1 database behind the site, with three tables:
+
+| Table | Holds |
+| --- | --- |
+| `jobs` | One row per firm and posting ID, with the [fields above](#what-you-get) and `closed`, the day it was no longer listed |
+| `holds` | Firms held back: since when, on how many days, and which postings were missing |
+| `companies` | Firms already announced, with their type |
+
+The site's repository has the table definitions, and a page listing what both projects must agree on (`docs/database.md`).
 
 - **Access:** through the site, with `JOBS_URL` and `JOBS_KEY`. The scraper has no Cloudflare token.
 - **A run that can't read it** stops before fetching anything.
