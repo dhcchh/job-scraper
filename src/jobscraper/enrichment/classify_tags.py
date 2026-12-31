@@ -82,7 +82,7 @@ AREAS = {
     "software": "Software",
     "data": "Data",
     "ai": "AI",
-    "trading": "Trading",
+    "trading": "Quant Finance",
     "infrastructure": "Infrastructure",
 }
 

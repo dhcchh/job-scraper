@@ -61,7 +61,7 @@ Open Asia-Pacific jobs, with Singapore in brackets:
 | Software | 921 (613) | Backend 376 (275), General Software 316 (204), Frontend 110 (69), Mobile 62 (46), Forward Deployed 62 (16), Security 51 (41), Blockchain 25 (17), Developer Tools 21 (11), Embedded & FPGA 6 (1) |
 | Data | 480 (279) | Data Analysis 163 (72), Data Engineering 130 (87), Data Science 116 (72), Data Platform 106 (78), BI & Dashboards 100 (56), Experimentation 22 (13) |
 | AI | 519 (365) | Machine Learning 280 (203), LLMs & Agents 188 (129), Search & Recommendation 127 (116), ML Infrastructure 60 (34), Vision & Speech 55 (41) |
-| Trading | 311 (133) | Quant Research 109 (41), Trading Systems 93 (47), Trading 72 (30), Quant Development 40 (16), Low Latency 39 (15) |
+| Quant Finance | 311 (133) | Quant Research 109 (41), Trading Systems 93 (47), Trading 72 (30), Quant Development 40 (16), Low Latency 39 (15) |
 | Infrastructure | 388 (223) | Cloud & Platform 198 (138), Reliability 127 (70), Networking 52 (25), Databases & Storage 52 (33), General Infrastructure 26 (4) |
 
 - **Duties:** 7 to 12 random matches per tag were read, from postings outside

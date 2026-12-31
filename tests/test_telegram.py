@@ -33,7 +33,7 @@ def test_build_digest_text_groups_jobs_by_area_with_data_first():
         ],
         _TRACKER_URL,
     )
-    parts = ["4 new SG/HK role(s)", "<b>Data</b>", "<b>Software</b>", "<b>Infrastructure</b>", "<b>Trading</b>", "job tracker"]
+    parts = ["4 new SG/HK role(s)", "<b>Data</b>", "<b>Software</b>", "<b>Infrastructure</b>", "<b>Quant Finance</b>", "job tracker"]
     assert sorted(parts, key=text.index) == parts
     assert "<b>AI</b>" not in text
 
