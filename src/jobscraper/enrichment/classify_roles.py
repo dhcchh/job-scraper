@@ -107,8 +107,6 @@ CATEGORIES: list[tuple[str, tuple[str, ...]]] = [
             "analytics engineer",
             "analytics engineering",
             "fpga",
-            "security engineer",
-            "cybersecurity engineer",
             "network engineer",
             "networking engineer",
             "firmware engineer",
@@ -178,6 +176,48 @@ CATEGORIES: list[tuple[str, tuple[str, ...]]] = [
 # Manager, APAC" was landing in SWE/DE via "engineering manager".
 _NOISE_TITLE_RE = re.compile(
     r"\brecruiter\b|\bsolutions architect|\blegal engineer", re.IGNORECASE
+)
+
+# Cybersecurity jobs are noise, whatever team the title also names:
+# "Security Engineer, Forward Deployed Engineering", "Security Engineering
+# Manager", "Offensive Security Researcher", "Threat Research Engineer". A
+# software, data or ML job on a security team keeps its keyword ("Software
+# Engineer, Security", "Data Engineer (Cybersecurity)", "Security Software
+# Engineer"), and so does a second role after a slash ("Security Engineer /
+# Research Engineer, RL Security").
+_SECURITY_JOB_RE = re.compile(
+    r"\b(?:cyber[ -]?)?security (?:engineers?|engineering (?:managers?|leads?)"
+    r"|architects?|researchers?|research (?:engineers?|managers?|interns?))\b"
+    r"(?!\s*/\s*(?:\w+ )+engineer)"
+    r"|\b(?:threat|vulnerability) research(?:ers?"
+    r"| (?:engineers?|managers?|interns?))\b",
+    re.IGNORECASE,
+)
+
+# A title that names only a level, or matches only a provider's team, is a
+# cybersecurity job when security is its one specialism: "Principal
+# Engineer, Security", "Engineering Manager, Enterprise Security". It isn't
+# when security shares the team ("Engineering Manager, Platform & Security")
+# or names the software being built ("Staff Engineer, Security Platform
+# Development", "Engineering Manager, Cybersecurity Products").
+_SECURITY_TEAM_RE = re.compile(
+    r"(?<!& )(?<!\band )\b(?:cyber[ -]?)?security\b"
+    r"(?! (?:&|and|products?|platforms?|infrastructure|server|applications?)(?!\w))"
+    r"|\bthreat (?:detection|intelligence|hunting)\b",
+    re.IGNORECASE,
+)
+_LEVEL_KEYWORDS = frozenset(
+    {
+        "engineering manager",
+        "director of engineering",
+        "director, engineering",
+        "vice president of engineering",
+        "vp of engineering",
+        "head of engineering",
+        "manager, engineering",
+        # Apple's IS&T internships name only the organisation.
+        "information systems and technology",
+    }
 )
 
 # On a product/program manager, technical writer, service delivery or
@@ -305,6 +345,7 @@ def _keyword_vetoes(
         (_NOT_SOFTWARE_ENGINEERING_RE, frozenset({"engineering manager"})),
         (_NOT_INFRASTRUCTURE_SYSTEMS_RE, frozenset({"systems engineer"})),
         (_CUSTOMER_FACING_RE, frozenset({"application engineer"})),
+        (_SECURITY_TEAM_RE, _LEVEL_KEYWORDS),
     )
 
 
@@ -518,8 +559,8 @@ _AMAZON_RULES = _source_rules(
 # "Hardware Undergrad Engineering Internships", "Legal Internships". An
 # internship whose title names a non-tech type is noise, whatever keyword it
 # also matches ("CAD Virtuoso Engineering Intern"), unless the title also
-# names software, ML/AI, data science or security work ("Software
-# Engineering Intern - AI Tools for Hardware Engineering").
+# names software, ML/AI or data science work ("Software Engineering Intern -
+# AI Tools for Hardware Engineering").
 _APPLE_INTERNSHIP = r"\binterns?(?:hips?)?\b"
 _APPLE_NON_TECH_INTERNSHIP = (
     r"\b(?:hardware|analog|circuits?|silicon|RTL|PMU|SoC|CAD|physical design"
@@ -532,7 +573,7 @@ _APPLE_NON_TECH_INTERNSHIP = (
 )
 _APPLE_TECH_INTERNSHIP = (
     r"\b(?:software|machine learning|ML|AI|AIML|LLMs?|data science"
-    r"|computer vision|security|information systems)\b"
+    r"|computer vision|information systems)\b"
 )
 _APPLE_NON_TECH_INTERNSHIP_RE = (
     rf"^(?=.*{_APPLE_INTERNSHIP})(?=.*(?:{_APPLE_NON_TECH_INTERNSHIP}))"
@@ -563,10 +604,9 @@ _APPLE_RULES = _source_rules(
             # programme.
             "applied data solutions",
         ),
+        # A live title misspells it ("Site Reliabilitly Engineer - ASE Security").
+        "SRE/DevOps": ("site reliabilitly",),
         "SWE/DE": (
-            "security researcher",
-            "security research",
-            "vulnerability researcher",
             # The IS&T (Apple's IT) internships name only the organisation.
             "information systems and technology",
             # The shared developer-relations veto drops "Profiling Tools
@@ -637,8 +677,7 @@ _APPLE_RULES = _source_rules(
     # human-factors and documentation engineers listed under the software
     # team, or to solution architects, who are customer-facing like the
     # shared "solutions architect" noise. A keyword still routes such a title
-    # ("Senior Security Engineer, Data Center Network", "Pre-Silicon ML and
-    # Compute Framework Engineer").
+    # ("Pre-Silicon ML and Compute Framework Engineer").
     fallback_veto=re.compile(
         r"\btest(?:s|ing)?\b|\bquality\b|\bvalidation\b|\bverification\b"
         r"|\bhardware\b|\bHW\b|\banalog\b|\bcircuits?\b|\b(?:pre-)?silicon\b"
@@ -659,7 +698,7 @@ _RULES_BY_SOURCE: dict[str, _SourceRules] = {
 def classify_job(job: Job) -> str | None:
     """Return the first matching role category, or None for noise."""
     text = " ".join(job.title.split())
-    if _NOISE_TITLE_RE.search(text):
+    if _NOISE_TITLE_RE.search(text) or _SECURITY_JOB_RE.search(text):
         return None
     rules = _RULES_BY_SOURCE.get(job.source, _SHARED_RULES)
     if rules.noise is not None and rules.noise.search(text):
@@ -674,8 +713,13 @@ def classify_job(job: Job) -> str | None:
             if keyword not in skipped
         ):
             return category
-    if not _NOT_SOFTWARE_ENGINEERING_RE.search(text) and any(
-        contains_keyword(text, keyword) for keyword in _GENERIC_ENGINEERING_KEYWORDS
+    if (
+        not _NOT_SOFTWARE_ENGINEERING_RE.search(text)
+        and not _SECURITY_TEAM_RE.search(text)
+        and any(
+            contains_keyword(text, keyword)
+            for keyword in _GENERIC_ENGINEERING_KEYWORDS
+        )
     ):
         return "SWE/DE"
     if _LEVELED_SCIENTIST_RE.search(text):
@@ -699,6 +743,7 @@ def classify_job(job: Job) -> str | None:
         and not _NOT_AN_ENGINEERING_ROLE_RE.search(text)
         and not _NOT_SOFTWARE_ENGINEERING_RE.search(text)
         and not _NOT_A_SOFTWARE_ROLE_RE.search(text)
+        and not _SECURITY_TEAM_RE.search(text)
     ):
         for fallback in rules.department_fallbacks:
             if job.department == fallback.department and (

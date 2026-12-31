@@ -147,6 +147,9 @@ live writes.
     teams ("Sales Engineering Manager", "Hardware Engineering Manager"),
     business- or legal-systems engineers, and hardware, validation,
     robotics or vehicle systems engineers.
+  - Cybersecurity jobs are noise: security engineers, researchers and
+    architects, and level-only titles whose one specialism is security. A
+    software, data or ML job on a security team keeps its category.
   - Engineering or developer keywords alone do not make a product, program,
     project, product-strategy, product-marketing, technical-writer or
     service-delivery-manager title an engineering role.

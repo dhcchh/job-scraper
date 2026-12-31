@@ -42,6 +42,7 @@ Anything unmatched is noise and is dropped, apart from the fallbacks below.
 - Solutions-architect titles.
 - Legal-engineer titles.
 - Developer-relations and developer-advocacy titles.
+- Cybersecurity jobs, below.
 - Leads of customer-facing engineering teams ("Sales Engineering Manager").
 - Leads of hardware, manufacturing, mechanical and electrical engineering
   teams ("Hardware Engineering Manager").
@@ -60,6 +61,25 @@ Anything unmatched is noise and is dropped, apart from the fallbacks below.
   program, project or operations title, where it describes the method or
   the team: "Tax Manager, Quantitative", "Senior Quantitative User
   Researcher".
+
+**Cybersecurity jobs are noise.** What counts is the job the title names,
+not its team.
+
+- Dropped:
+  - Security and cybersecurity engineers of any kind, their managers and
+    leads, and security architects ("Application Security Engineer").
+  - Security, threat and vulnerability researchers and research engineers.
+  - Titles naming only a level, or matching only an Amazon job family or
+    Apple team, when security is the one specialism: "Principal Engineer,
+    Security", "Engineering Manager, Enterprise Security".
+- Kept:
+  - Software, data, ML, network, SRE and forward-deployed jobs on a security
+    team: "Backend Engineer, Business Security", "Data Engineer
+    (Cybersecurity)", "Security Software Engineer".
+  - A second role after a slash: "Security Engineer / Research Engineer".
+  - Level-only titles where security shares the team ("Engineering Manager,
+    Platform & Security") or names the software being built ("Staff
+    Engineer, Security Platform Development").
 
 **Team names don't make a role.** An engineering or "developer" keyword on
 a product, program, project, product-strategy, product-marketing,
@@ -108,8 +128,6 @@ These rules apply only when the posting's `source` is Apple. Other firms
 never see them.
 
 - **Extra keywords:**
-  - Security researcher, security research and vulnerability researcher
-    (SWE/DE)
   - Information Systems and Technology, which is all the IS&T internships
     name (SWE/DE)
   - Tools engineer (SWE/DE). At Apple "Developer Experience" is the Xcode
@@ -143,8 +161,8 @@ never see them.
     travel, sourcing, operations, program-management and Apple Services
     types
   - The guard doesn't apply when the title also names software, ML/AI, data
-    science, computer vision or security work ("Software Engineering Intern –
-    AI Tools for Hardware Engineering").
+    science or computer vision work ("Software Engineering Intern – AI Tools
+    for Hardware Engineering").
 - **Team fallbacks:** Apple files each posting under its main team, kept in
   `department`. An otherwise unmatched posting is:
   - DS/ML/Algos in "Software and Services" when its title names a scientist

@@ -57,7 +57,6 @@ def _job(title, department="", company_type=""):
         # management, deliberately excluding customer-facing "Solutions
         # Engineer"/"Support Engineer" (see the noise test below).
         ("Staff Engineer, Core Infrastructure", "SWE/DE"),
-        ("Senior Security Engineer, Detection and Response", "SWE/DE"),
         ("Engineering Manager, Notifications", "SWE/DE"),
         ("Director of Engineering, Infrastructure", "SWE/DE"),
         ("Manager, Software Engineering - Billing", "SWE/DE"),
@@ -86,7 +85,6 @@ def _job(title, department="", company_type=""):
         ("iOS Engineer, Government Products", "SWE/DE"),
         ("Senior Java Engineer", "SWE/DE"),
         ("Python Engineer | Python Performance", "SWE/DE"),
-        ("Cybersecurity Engineer", "SWE/DE"),
         ("Team Lead, Data Engineering", "SWE/DE"),
         ("Forward-Deployed Engineer", "SWE/DE"),
         ("Manager, Forward Deployed Engineering", "SWE/DE"),
@@ -578,7 +576,6 @@ _AMAZON_ONLY_TITLES = [
     ("Data Scientist, Leo Customer Terminal", "DS/ML/Algos"),
     ("Business Intelligence Engineer, Amazon Ads", "DA/BI"),
     ("Data Engineer II, Sales Data Services (SDS)", "SWE/DE"),
-    ("Security Engineer, AWS Security", "SWE/DE"),
     # "DCSX" is Devices Sales & Customer Experience, not a data centre.
     ("Software Development Manager, Devices Sales & Customer Experience (DCSX)", "SWE/DE"),
 ])
@@ -796,7 +793,6 @@ _APPLE_TEAM_TITLES = [
     ("Privacy Architect", _SOFTWARE, "SWE/DE"),
     ("Systems Architect, Retail and Marcom Engineering", _SOFTWARE, "SWE/DE"),
     ("Internship - Cellular Protocol", _SOFTWARE, "SWE/DE"),
-    ("Information Security Internship Program (FY27 Summer Intake)", _SOFTWARE, "SWE/DE"),
     ("Imaging Scientist, Camera and Photos", _SOFTWARE, "DS/ML/Algos"),
     ("Senior Motion Scientist - Sensing & Connectivity", _SOFTWARE, "DS/ML/Algos"),
     ("Speech Scientist / Engineer (Interspeech 2022)", _SOFTWARE, "DS/ML/Algos"),
@@ -824,9 +820,6 @@ def test_classify_job_needs_the_apple_team_for_these_titles(title, department, _
 
 
 @pytest.mark.parametrize("title,expected", [
-    ("Offensive Security Researcher, SEAR", "SWE/DE"),
-    ("Offensive Security Research Manager", "SWE/DE"),
-    ("Vulnerability Researcher", "SWE/DE"),
     ("2027 Apple Internship - Information Systems and Technology", "SWE/DE"),
     ("AI Research Intern - Foundation Models & Multimodal Intelligence", "DS/ML/Algos"),
     ("Internship - AIML Research", "DS/ML/Algos"),
@@ -834,6 +827,7 @@ def test_classify_job_needs_the_apple_team_for_these_titles(title, department, _
     ("Director of Algorithms, Ads Engineering", "DS/ML/Algos"),
     # "Developer Experience" is Apple's Xcode team, not developer relations.
     ("Profiling Tools Engineer (Xcode Instruments) - Developer Experience", "SWE/DE"),
+    ("Site Reliabilitly Engineer - ASE Security", "SRE/DevOps"),  # Apple's typo
     # Apple's data and reporting roles.
     ("Storefront Insights Specialist", "DA/BI"),
     ("Technical Analyst - Insight Team", "DA/BI"),
@@ -888,11 +882,102 @@ def test_classify_job_applies_apple_noise_only_to_apple(title, expected):
     assert classify_job(_job(title)) == expected
 
 
+# Live cybersecurity postings (2026-12-31), which SWE/DE or DS/ML/Algos used
+# to take.
+@pytest.mark.parametrize("title", [
+    "Cybersecurity Engineer",
+    "Cyber Security Engineer",
+    "Lead, Cybersecurity Engineer, Singpass",
+    "Senior Security Engineer, Detection and Response",
+    "Network Security  Engineer",  # runs of spaces collapse
+    "Staff Application Security Engineer",
+    "Security Engineer (SOC Analyst) - Digital Bank",
+    "Staff + Software Security Engineer, Labs",
+    "Cloud Infrastructure and Security Engineer (Contract)",
+    "Security Engineering Manager, Stores AppSec",
+    "Platform Security Engineering Lead, Defense",
+    "Security Researcher",
+    "Senior Security Research Engineer",
+    "Threat Research Engineer, Security Factory: Threat Research",
+    "Vulnerability Research Engineer",
+    # The team doesn't make it another role.
+    "Security Engineer, Forward Deployed Engineering, AWS Forward Deployed Engineering",
+    "Security Engineer, Machine Learning Platform",
+    # Titles naming a level, with security as the only specialism.
+    "Member of Technical Staff (Offensive Security Engineer)",
+    "Member of Technical Staff, Cloud & Infrastructure Security",
+    "Principal Engineer, Security",
+    "Staff/Senior Staff Engineer, Offensive Security",
+    "Engineering Manager, Enterprise Security",
+    "Engineering Manager, Security (Cloud, Infrastructure & Application Security)",
+    "Threat Detection and Response Engineering Manager",
+])
+@pytest.mark.parametrize("company_type", ["", "AI Lab", "Prop Trading/Hedge Fund"])
+def test_classify_job_keeps_cybersecurity_jobs_as_noise(title, company_type):
+    assert classify_job(_job(title, company_type=company_type)) is None
+
+
+@pytest.mark.parametrize("title,expected", [
+    # A software, data, ML or infrastructure job on a security team.
+    ("Backend Engineer - Business Security (2027 Graduate)", "SWE/DE"),
+    ("Staff Back-end Engineer (Security Service Engineering)", "SWE/DE"),
+    ("Senior Software Engineering Manager, Security Engineering", "SWE/DE"),
+    ("Cyber Security Software Engineer (Linux)", "SWE/DE"),
+    ("Security Software Developer", "SWE/DE"),
+    ("Member of Technical Staff (Software Engineer, Security)", "SWE/DE"),
+    ("DevOps Software Engineer - Security Research, SEAR", "SWE/DE"),
+    ("Data Engineer (Cybersecurity)", "SWE/DE"),
+    ("Security Analytics Engineer - TikTok Shop", "SWE/DE"),
+    ("Forward Deployed Engineer - Cybersecurity - SGP", "SWE/DE"),
+    ("Network Engineer, Security", "SWE/DE"),
+    ("Senior Java Engineer - Security - Elasticsearch", "SWE/DE"),
+    ("Senior Machine Learning Engineer, TikTok BRIC Account Security (Singapore)", "DS/ML/Algos"),
+    ("Research Engineer, Cybersecurity RL", "DS/ML/Algos"),
+    ("Site Reliability Engineer, Security", "SRE/DevOps"),
+    # A second role after a slash.
+    ("Security Engineer / Research Engineer, RL Security", "DS/ML/Algos"),
+    # Security shares the team, or names the software being built.
+    ("Senior Engineering Manager, Platform & Security", "SWE/DE"),
+    ("Senior Member of Technical Staff, Safety and Security for Agents", "SWE/DE"),
+    ("Staff Engineer, Security Platform Development", "SWE/DE"),
+    ("Engineering Manager, Cybersecurity Products", "SWE/DE"),
+    # Securities are not security.
+    ("Principal FPGA Engineer-Institutional Securities Technology", "SWE/DE"),
+    ("Engineering Manager, Securities Lending", "SWE/DE"),
+])
+def test_classify_job_keeps_other_jobs_on_security_teams(title, expected):
+    assert classify_job(_job(title)) == expected
+
+
+@pytest.mark.parametrize("title,department", [
+    ("Sr Security Operations (SecOps) Engineer", _SOFTWARE),
+    ("Platform Security Certification Engineer", _SOFTWARE),
+    ("Information Security Internship Program (FY27 Summer Intake)", _SOFTWARE),
+    ("2027 Apple Internship - Information Systems and Technology (Security)", _SOFTWARE),
+    ("Cellular Baseband Security Research Intern", _SOFTWARE),
+    ("Offensive Security Researcher, SEAR", _SOFTWARE),
+    ("Offensive Security Research Manager", _SOFTWARE),
+    ("Vulnerability Researcher", _SOFTWARE),
+    ("Senior Security Engineer, Data Center Network", _SOFTWARE),
+    ("AI Security Architect - ARC, AIS", _MLAI),
+    ("Sr Security Incident Response Engineer, AIS", _MLAI),
+])
+def test_apple_teams_dont_route_cybersecurity_jobs(title, department):
+    assert classify_job(_apple_job(title, department)) is None
+
+
+@pytest.mark.parametrize("title", [
+    "Security Engineer, AWS Security",
+    "Agentic Engineer - Security, US Amazon Dedicated Cloud Security",
+])
+def test_amazon_job_family_doesnt_route_cybersecurity_jobs(title):
+    assert classify_job(_amazon_job(title, "Software Development")) is None
+
+
 @pytest.mark.parametrize("title,expected", [
     # "EE&P" is an IS&T team, not electrical engineering.
     ("Frontend Engineer, EE&P - IS&T Early Career", "SWE/DE"),
     # A keyword routes a title the team fallback would refuse.
-    ("Senior Security Engineer, Data Center Network", "SWE/DE"),
     ("Pre-Silicon ML and Compute Framework Engineer, Graphics, Games and ML", "DS/ML/Algos"),
     ("Engineering Intern (AI/ML & Automation) for Hardware - Shanghai", "DS/ML/Algos"),
     ("Software Engineering Intern – AI Tools for Hardware Engineering", "SWE/DE"),
@@ -974,7 +1059,7 @@ def test_classify_job_guards_internships_for_apple_only():
 
 
 @pytest.mark.parametrize("title,expected", [
-    # A non-tech type next to software, ML/AI or security work stays tech.
+    # A non-tech type next to software or ML/AI work stays tech.
     ("Software Engineering Intern – AI Tools for Hardware Engineering", "SWE/DE"),
     ("Engineering Intern (AI/ML & Automation) for Hardware - Shanghai", "DS/ML/Algos"),
     ("Wireless Software & AI/ML Engineer Intern - Beijing", "DS/ML/Algos"),
