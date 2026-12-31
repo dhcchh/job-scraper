@@ -2,7 +2,7 @@
 
 import pytest
 
-from jobscraper.enrichment.classify_seniority import classify_seniority
+from jobscraper.enrichment.classify_seniority import classify_seniority, years_asked
 
 
 @pytest.mark.parametrize(
@@ -73,3 +73,46 @@ def test_classify_seniority_prefers_the_title_over_the_employment_type():
     assert (
         classify_seniority("Senior Data Engineer", "", "Summer Internship") == "Senior"
     )
+
+
+@pytest.mark.parametrize(
+    "description,expected",
+    [
+        ("0-2 years of experience in software development", "Graduate"),
+        ("- 1+ years of professional experience", "Junior"),
+        ("At least 2 years of hands-on work with SQL", "Junior"),
+        ("- 3+ years of experience in data engineering", "Senior"),
+        ("Minimum 8 yrs experience building distributed systems", "Senior"),
+        ("You enjoy working with data.", "Unspecified"),
+    ],
+)
+def test_classify_seniority_falls_back_to_the_years_asked(description, expected):
+    assert classify_seniority("Software Engineer", description=description) == expected
+
+
+def test_classify_seniority_prefers_the_title_and_employment_type_over_years():
+    asked = "5+ years of experience"
+    assert classify_seniority("Junior Data Engineer", description=asked) == "Junior"
+    assert (
+        classify_seniority("Data Engineer", "", "Summer Internship", asked) == "Intern"
+    )
+
+
+@pytest.mark.parametrize(
+    "description,expected",
+    [
+        # The main requirement comes first; later ones are for a single skill.
+        ("4+ years of experience in Python.\n1+ years of experience in Go.", 4),
+        ("2 to 5 years of relevant experience", 2),
+        ("1 or 2 years of experience", 2),
+        # Offered in place of a degree, so not asked for.
+        ("Bachelor's degree, OR 3+ years of relevant work experience", None),
+        ("Bachelor's degree, OR 3+ years of work experience.\nIdeally 1-2 years of experience.", 1),
+        # A firm's age, and a contract's length.
+        ("Founded 12 years ago in Singapore", None),
+        ("This is a 2 year contract", None),
+        ("Trusted for over 50 years by engineers", None),
+    ],
+)
+def test_years_asked(description, expected):
+    assert years_asked(description) == expected

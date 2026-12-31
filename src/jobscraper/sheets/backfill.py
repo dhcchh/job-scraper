@@ -141,11 +141,13 @@ def _recompute_row_values(
         if fresh.updated_at:
             values["updated_at"] = fresh.updated_at
 
-    values["seniority"] = (
-        fresh.seniority
-        if fresh is not None
-        else classify_seniority(values["title"], values["department"])
-    )
+    if fresh is not None:
+        values["seniority"] = fresh.seniority
+    else:
+        level = classify_seniority(values["title"], values["department"])
+        # The old level may have come from a description that's gone.
+        if level != "Unspecified" or not values["seniority"]:
+            values["seniority"] = level
 
     new_company_type = company_type_by_firm.get(values["board"])
     if new_company_type is not None:

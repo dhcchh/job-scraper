@@ -1156,3 +1156,31 @@ def test_run_releases_a_partial_drop_on_its_third_day(monkeypatch, tmp_path):
         "- Gemini: would prune 10 of 12 tracked row(s); the same rows were "
         "missing on 3 days since 2026-12-08"
     ) in content
+
+
+def test_run_gives_the_database_the_same_postings_after_the_sheet(monkeypatch):
+    boards = [{"token": "acme", "firm": "Acme", "company_type": "Big Tech"}]
+    monkeypatch.setattr(main.config, "GREENHOUSE_BOARDS", boards)
+    posting = _job("Acme", "1", location="Singapore")
+    monkeypatch.setattr(main.fetchers, "fetch_greenhouse_jobs", lambda token, firm, company_type: [posting])
+    prune_calls: list[set[str]] = []
+    append_calls: list[tuple] = []
+    _patch_sheet_functions(monkeypatch, prune_calls, append_calls)
+    updates = []
+
+    def update_store(jobs, firms, today):
+        assert append_calls  # the sheet comes first
+        updates.append((list(jobs), set(firms)))
+
+    monkeypatch.setattr(main, "update_store", update_store)
+    main.run()
+    assert updates == [([posting], {"Acme"})]
+
+    def fail(jobs, firms, today):
+        raise RuntimeError("the site is down")
+
+    monkeypatch.setattr(main, "update_store", fail)
+    append_calls.clear()
+    with pytest.raises(RuntimeError, match="database not updated: the site is down"):
+        main.run()
+    assert append_calls

@@ -111,7 +111,9 @@ jobs:
           TELEGRAM_COMPANIES_CHAT_ID: ${{ secrets.TELEGRAM_COMPANIES_CHAT_ID }}
           TELEGRAM_COMPANIES_THREAD_ID: ${{ secrets.TELEGRAM_COMPANIES_THREAD_ID }}
           # Digest and announcement links go to the site when this is set.
+          # With the key too, the run also updates the database behind it.
           JOBS_URL: ${{ secrets.JOBS_URL }}
+          JOBS_KEY: ${{ secrets.JOBS_KEY }}
           # Optional per-role DMs of new SG/HK data-engineering postings (alerts.py).
           TELEGRAM_DM_CHAT_ID: ${{ secrets.TELEGRAM_DM_CHAT_ID }}
           # Empty on schedule/push runs, which have no inputs.
@@ -132,6 +134,17 @@ jobs:
           JOBS_URL: ${{ secrets.JOBS_URL }}
           JOBS_KEY: ${{ secrets.JOBS_KEY }}
         run: uv run python -m jobscraper.publish
+
+      # While both are kept. A difference is a warning, not a failure.
+      - name: Compare the database with the sheet
+        if: ${{ !cancelled() && steps.write.outcome != 'skipped' }}
+        env:
+          GOOGLE_SHEET_TITLE: ${{ secrets.GOOGLE_SHEET_TITLE }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          JOBS_URL: ${{ secrets.JOBS_URL }}
+          JOBS_KEY: ${{ secrets.JOBS_KEY }}
+        run: uv run python -m jobscraper.store.sheet compare
 
       - name: No changed boards detected
         if: github.event_name == 'push' && steps.changed_boards.outputs.firms == ''

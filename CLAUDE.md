@@ -13,6 +13,7 @@ uv run python -m jobscraper.sheets.full_refresh
 uv run python -m jobscraper.sheets.supported_companies
 uv run python -m jobscraper.sheets.audit
 uv run python -m jobscraper.publish
+uv run python -m jobscraper.store.sheet compare
 ```
 
 See [README.md](README.md) for setup, configuration and workflow behavior.
@@ -26,6 +27,8 @@ Before running a local command against the production sheet, confirm the
 checkout is clean, committed and pushed to `origin/main`. Check `git status`
 and `git log origin/main..HEAD` using a current remote reference. Local
 schema migrations must use the same code as scheduled production runs.
+The same goes for the database: a local run with `JOBS_URL` and `JOBS_KEY`
+set writes to it.
 GitHub Actions dispatches can select another ref; use `main` for production.
 
 The four sheet-writing workflows share `sheet-write` concurrency. Local
@@ -36,7 +39,8 @@ formatting, run Full Refresh to update existing rows. After seniority-only
 changes, Backfill is sufficient. For category or region changes, run Full
 Refresh before the next daily scrape to preserve first-seen dates and avoid
 notifications for moved rows and for open postings the change newly
-matches, which Full Refresh adds silently. Repository tests do not require
+matches, which Full Refresh adds silently. The database needs no refresh:
+every scrape updates its jobs. Repository tests do not require
 live writes.
 
 ## Code map
@@ -51,11 +55,14 @@ live writes.
 - `job_boards/common/`: helpers shared by every client.
   - `http.py`: the shared session, retries and response validation.
   - `pagination.py`: complete-snapshot pagination strategies.
-  - `jobs.py`: `Job` building: source label, seniority, identity and the
-    description allowlist.
+  - `jobs.py`: `Job` building: source label, seniority, identity, tags and
+    the description allowlist. `jobs_from` tags a whole board, then drops the
+    descriptions.
 - `job_boards/*/client.py`: provider payloads to `Job` objects.
 - `models.py`: `Job`, `FIELDS`, date/text handling and URL formulas.
-- `enrichment/`: role, seniority, region and office normalization.
+- `enrichment/`: role, seniority, region and office normalization, and the
+  job tags that will replace roles (stored but not shown yet, see
+  [docs/tagging.md](docs/tagging.md)).
 - `routing.py`: the managed job tabs and the one rule that puts a job on a
   tab, shared by the scrape, Full Refresh, Backfill and the audit.
 - `cli.py`: logging setup and the Actions step summary for entry points.
@@ -69,6 +76,14 @@ live writes.
 - `sheets/audit.py`, `quality.py`, `coverage.py`: structural checks and gaps.
 - `telegram.py`, `alerts.py`: optional digest, announcements and operator DMs.
 - `publish.py`: the sheet's jobs, sent to the practice site that members use.
+- `store/`: the database that will replace the sheet, reached through the
+  practice site. Every scrape writes to both.
+  - `records.py`: a stored job and its fields. The site's
+    `worker/job-store.ts` has the same list in the same order.
+  - `changes.py`: pure comparison of a run's postings with the stored jobs.
+  - `client.py`: reads and writes in pieces the site accepts.
+  - `update.py`: one run, called by `main.py` after the sheet is done.
+  - `sheet.py`: the first copy, and the comparison after each scrape.
 - `changed_boards.py`: parsed TOML comparisons for CI selection.
 
 ## Invariants
@@ -105,6 +120,14 @@ live writes.
     can't prune a firm leaves its hold unchanged.
   - An empty feed, or one that would lose every tracked row, is never
     released automatically: it may be a pause or a provider migration.
+- The database follows the same prune guard and holds. It adds, updates and
+  closes nothing for a held firm.
+  - A job's `found` date never changes while it's open, and closed jobs are
+    marked, not deleted.
+  - Close jobs last when a run needs several requests, so that a run that
+    breaks off is safe to repeat.
+  - `MAX_CHANGED_JOBS` protects the members' database, which shares the daily
+    write limit. Raise it only with that in mind.
 - Full Refresh builds and validates every row before one Sheets batch commits
   the data and grid sizes. Keep those writes atomic across tabs. Formatting
   follows separately. Do not add per-tab destructive writes to the commit loop.

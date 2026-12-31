@@ -33,18 +33,26 @@ def test_build_job_rejects_a_missing_job_id():
         _build(job_id=None)
 
 
-def test_build_job_reads_a_description_only_for_a_firm_needing_one(monkeypatch):
+def test_build_job_reads_the_level_from_the_description():
+    assert _build(title="Data Engineer", description=lambda: "Requirements: 5+ years of experience.").seniority == "Senior"
+
+
+def test_jobs_from_tags_the_board_then_keeps_descriptions_only_where_needed(monkeypatch):
     monkeypatch.setattr(jobs, "FIRMS_NEEDING_DESCRIPTION", frozenset({"Listed"}))
-    calls = []
+    duty = "You will build and maintain data pipelines in Airflow."
 
-    def describe():
-        calls.append(1)
-        return "The role."
+    def to_job(raw, firm, company_type, scraped_date):
+        return jobs.build_job(
+            "lever", firm, company_type, scraped_date, job_id=raw["id"],
+            title=raw["title"], location="", url="", description=lambda: duty,
+        )
 
-    assert _build(firm="Acme", description=describe).description == ""
-    assert calls == []  # not even extracted for a firm off the allowlist
-    assert _build(firm="Listed", description=describe).description == "The role."
-    assert _build(firm="Listed").description == ""
+    raw = [{"id": "a", "title": "Data Analyst"}, {"id": "b", "title": "Recruiter"}]
+    for firm, kept in (("Acme", ""), ("Listed", duty)):
+        analyst, recruiter = jobs.jobs_from("lever", "acme", raw, to_job, firm, "Tech", _DATE)
+        assert "data-engineering" in analyst.tags
+        assert recruiter.tags == ()
+        assert analyst.description == kept
 
 
 def test_jobs_from_dates_jobs_today_unless_given_a_date():

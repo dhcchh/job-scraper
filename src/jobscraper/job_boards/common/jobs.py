@@ -1,11 +1,13 @@
 """Build `Job` objects the same way in every provider client."""
 
+import dataclasses
 import datetime
 import logging
 from collections.abc import Callable, Iterable
 
 from jobscraper.board_config import PROVIDER_LABELS
 from jobscraper.enrichment.classify_seniority import classify_seniority
+from jobscraper.enrichment.classify_tags import tag_board
 from jobscraper.job_boards.common.http import IncompleteBoardResponse, RepeatedIds
 from jobscraper.models import (
     FIRMS_NEEDING_DESCRIPTION,
@@ -72,9 +74,10 @@ def build_job(
     """Build one posting, deriving the fields no provider reads differently.
 
     The source label, the seniority and the posting identity come from here.
-    `description` is called only for a firm in `FIRMS_NEEDING_DESCRIPTION`,
-    so no client extracts one for any other firm.
+    The description is read for the seniority and the tags, and `jobs_from`
+    then drops it for any firm not in `FIRMS_NEEDING_DESCRIPTION`.
     """
+    text = description() if description is not None else ""
     return Job(
         board=firm,
         job_id=normalize_job_id(job_id),
@@ -85,14 +88,10 @@ def build_job(
         updated_at=updated_at,
         first_published=first_published,
         scraped_date=scraped_date,
-        seniority=classify_seniority(title, department, employment_type),
+        seniority=classify_seniority(title, department, employment_type, text),
         company_type=company_type,
         source=PROVIDER_LABELS[provider],
-        description=(
-            description()
-            if description is not None and firm in FIRMS_NEEDING_DESCRIPTION
-            else ""
-        ),
+        description=text,
         salary=salary,
     )
 
@@ -106,12 +105,23 @@ def jobs_from(
     company_type: str,
     scraped_date: datetime.date | None,
 ) -> list[Job]:
-    """Convert one board's raw postings, dated today unless told otherwise."""
+    """Convert and tag one board's raw postings, dated today unless told otherwise.
+
+    Tagging needs the whole board with its descriptions, so it happens here,
+    before they are dropped.
+    """
     if scraped_date is None:
         scraped_date = datetime.date.today()
     jobs = [to_job(raw, firm, company_type, scraped_date) for raw in raw_jobs]
     logger.info("%s[%s]: fetched %d jobs", provider, token, len(jobs))
-    return jobs
+    return [
+        dataclasses.replace(
+            job,
+            tags=tags,
+            description=job.description if firm in FIRMS_NEEDING_DESCRIPTION else "",
+        )
+        for job, tags in zip(jobs, tag_board(jobs))
+    ]
 
 
 def html_sections(raw: dict, fields: Iterable[str]) -> str:

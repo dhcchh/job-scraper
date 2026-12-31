@@ -114,6 +114,7 @@ uv run python -m jobscraper.sheets.full_refresh         # refresh and move rows 
 uv run python -m jobscraper.sheets.supported_companies  # sync firms, announce
 uv run python -m jobscraper.sheets.audit                # read-only sheet audit
 uv run python -m jobscraper.publish                     # send the jobs to the practice site; reads the sheet only
+uv run python -m jobscraper.store.sheet compare         # compare the database with the sheet; writes nothing
 uv run python -m jobscraper.telegram --check            # test Telegram destinations
 uv run python -m jobscraper.alerts --check              # test the DM, plus one live sample
 ```
@@ -193,6 +194,21 @@ Members search the jobs on a separate, private site. `publish.py` sends it every
 - It sends nothing if a tab is missing or damaged, or if a region has no jobs. The site then keeps its last list.
 - It runs after Daily Scrape, Backfill and Full Refresh, even if some boards failed.
 
+## Database
+
+A Cloudflare D1 database will replace the sheet. Until then, every scrape writes to both, and the sheet is the one that counts.
+
+- **Access:** through the practice site, with the same `JOBS_URL` and `JOBS_KEY`. The scraper has no Cloudflare token.
+- **Same rules as the sheet** for which jobs to track, close and hold back. Two things differ:
+  - Each scrape also updates jobs that changed, so it never needs Backfill or Full Refresh.
+  - Closed jobs are marked closed, not deleted.
+- **Tags** are only stored here. See [docs/tagging.md](docs/tagging.md).
+- **To fill it the first time:** run **Copy Sheet to Database** in Actions, before the next scrape. It refuses a database that already has jobs.
+- **After each scrape,** the run's summary lists the differences from the sheet. Different open jobs, first-seen days, holds or announced companies also show as a warning.
+- **If the database can't be updated,** the run ends red, but the sheet, digest and site are already done. The next run catches up.
+- **Limit:** a run that would change over 15,000 jobs saves nothing.
+- **Backup:** on Sundays, the first-seen days, holds and announced companies are copied to the site's KV store, and kept for eight weeks.
+
 ## Adding or changing a board
 
 Add an entry to `company_toml/<provider>_boards.toml`. The provider is one of `greenhouse`, `lever`, `ashby`, `smartrecruiters`, `eightfold`, `eightfold_pcsx`, `recruitee`, `amazon`, `apple`, `tiktok`, `bytedance`, `oracle_recruiting` or `shopee`.
@@ -265,6 +281,7 @@ Removing a board leaves its rows and Supported companies entry behind, because n
 | Backfill (Refresh Existing Rows) | Manual | Refresh in place, audit |
 | Full Refresh (Rebuild) | Manual | Refresh and reroute, audit |
 | Sync Supported Companies | Manual | Sync firms, announce additions |
+| Copy Sheet to Database | Manual, once | Fill the empty database, check every value |
 | Telegram DM Check | Manual | Test DM, live sample |
 
 Daily Scrape:
@@ -280,7 +297,7 @@ Daily Scrape:
 The four sheet writers (Daily Scrape, Backfill, Full Refresh and Sync Supported Companies):
 
 - Run `pytest` first.
-- Share the `sheet-write` concurrency group, so Actions never overlaps them.
+- Share the `sheet-write` concurrency group, so Actions never overlaps them. Copy Sheet to Database is in it too.
 
 The audit:
 
@@ -324,6 +341,7 @@ If the token expires or the machine is down, the fallback schedule runs instead,
   - Unlike the other Oracle tenants, it sits on its own front end, so a fetch that works locally doesn't show GitHub Actions can reach it.
   - Before adding it, dispatch Board Health on a branch that adds it. That run fetches every board from Actions without opening the sheet.
   - An outage after it's added fails its board, and the daily run with it, until the host recovers.
+- Tags in place of roles. They're stored but not shown yet: [docs/tagging.md](docs/tagging.md).
 - A lock shared by local and Actions writers.
 - Numeric seniority such as Engineer II.
 - Limits: Sheets quotas, full-tab reads, provider rate limits and the cell cap bound scale. No capacity is measured.

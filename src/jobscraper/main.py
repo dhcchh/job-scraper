@@ -25,6 +25,7 @@ from jobscraper.sheets.writer import (
     held_back_prunes,
     plan_prune,
 )
+from jobscraper.store.update import summary_markdown as store_summary, update_store
 from jobscraper.telegram import DIGEST_CATEGORIES, send_digest
 
 logger = logging.getLogger(__name__)
@@ -221,6 +222,13 @@ def run() -> None:
     prune_holds.save_holds(spreadsheet, holds_tab, review.holds)
 
     problems = []
+    # The database that will replace the sheet gets the same run. The sheet is
+    # done by now, so a failure here is reported but costs nothing.
+    try:
+        write_step_summary(store_summary(update_store(all_jobs, fetched_firms, _today())))
+    except Exception as exc:
+        logger.exception("database: not updated")
+        problems.append(f"database not updated: {exc}")
     if failed_firms:
         problems.append("failed board fetches: " + _with_reasons(failed_firms))
     if held_back:

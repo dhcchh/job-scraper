@@ -5,6 +5,7 @@ salary. The code is the source of truth; this page describes what it does.
 
 - Role keywords: [`classify_roles.py`](../src/jobscraper/enrichment/classify_roles.py)
 - Seniority keywords: [`classify_seniority.py`](../src/jobscraper/enrichment/classify_seniority.py)
+- Tags, stored in the database but not shown yet: [tagging.md](tagging.md)
 - Region and country sets: [`classify_region.py`](../src/jobscraper/enrichment/classify_region.py)
 - Location cleanup: [`normalize_location.py`](../src/jobscraper/enrichment/normalize_location.py)
 - Description allowlist: `FIRMS_NEEDING_DESCRIPTION` in [`models.py`](../src/jobscraper/models.py)
@@ -191,6 +192,19 @@ employment type is the fallback, so a metadata-only internship keeps its
 level. For Shopee, the posting's employment level is: "Internship",
 "Entry Level" (Graduate) or "Experienced (Team Lead)" (Lead). A posting with
 no match is `Unspecified`.
+
+The last fallback is the years of experience the description asks for:
+
+- None is Graduate, 1 or 2 is Junior, 3 or more is Senior.
+- The first requirement counts, and a range counts from its lower end.
+- "Bachelor's degree, OR 3+ years" doesn't ask for the years.
+- SmartRecruiters and Eightfold jobs have no description, so this never
+  applies to them.
+- Backfill can't read the description of a closed posting. If the title gives
+  no level, it keeps the one the row has.
+- On jobs without a level that Claude had labelled for another project, it was
+  right on 137 of 146 in Singapore and 593 of 612 elsewhere. It covers a
+  little over half of them.
 
 The levels, checked in order: Director/VP/Head, Manager, Principal, Staff,
 Lead, Senior, Mid, Junior, Intern, Graduate.

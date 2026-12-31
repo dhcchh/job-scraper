@@ -104,6 +104,9 @@ CATEGORIES: list[tuple[str, tuple[str, ...]]] = [
             "data engineering",
             "etl engineer",
             "big data engineer",
+            # TikTok's and ByteDance's names for data engineers.
+            "data warehouse engineer",
+            "data development engineer",
             "analytics engineer",
             "analytics engineering",
             "fpga",

@@ -24,6 +24,8 @@ def _job(title, department="", company_type=""):
         ("Backend Engineer", "SWE/DE"),
         ("Data Engineer", "SWE/DE"),
         ("Analytics Engineer", "SWE/DE"),  # confirmed: DE/SWE, not DA/BI
+        ("Data Warehouse Engineer - TikTok Live", "SWE/DE"),
+        ("Data Development Engineer", "SWE/DE"),
         ("Quantitative Developer", "SWE/DE"),  # confirmed: SWE, not QT/QR
         ("Quant Developer", "SWE/DE"),  # bare "developer" wins over bare "quant"
         ("C++ Developer (Market Execution)", "SWE/DE"),

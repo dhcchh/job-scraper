@@ -148,6 +148,8 @@ class Job:
     source: str = ""
     description: str = ""
     salary: str | None = None
+    # IDs from classify_tags, the main one first. Not in the sheet.
+    tags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         _validate_identity(self.board, "board")
