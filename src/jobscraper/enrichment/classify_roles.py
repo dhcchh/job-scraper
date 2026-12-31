@@ -409,9 +409,10 @@ _NOT_TECHNICAL_RESEARCH_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Bare "analytics" is checked last too, so "Analytics Engineer" stays SWE/DE
-# and "Quantitative Analytics" stays DS/ML/Algos.
-_ANALYTICS_RE = re.compile(r"\banalytics\b", re.IGNORECASE)
+# Bare "analytics" and "data analysis" are checked last too, so "Analytics
+# Engineer" and "Software Engineer, Data Analysis Platform" stay SWE/DE and
+# "Quantitative Analytics" stays DS/ML/Algos.
+_ANALYTICS_RE = re.compile(r"\b(?:analytics|data analysis)\b", re.IGNORECASE)
 _NOT_DATA_ANALYTICS_RE = re.compile(
     r"\bfinance\b|\bconsultant\b", re.IGNORECASE
 )

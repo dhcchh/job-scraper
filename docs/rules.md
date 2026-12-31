@@ -33,7 +33,8 @@ Anything unmatched is noise and is dropped, apart from the fallbacks below.
   Marketplace". A scientist named by field ("RF Systems Scientist") doesn't.
 - Bare "research" goes to QT/QR at `Prop Trading/Hedge Fund` firms.
 - Bare "research" goes to DS/ML/Algos at `AI Lab` firms.
-- Bare "analytics" goes to DA/BI.
+- Bare "analytics" and "data analysis" go to DA/BI: "Senior Manager, Data
+  Analysis (Pricing)".
 - Amazon's job family and Apple's teams, below.
 
 **Noise**

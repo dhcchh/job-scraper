@@ -146,7 +146,10 @@ def _job(title, department="", company_type=""):
         ("Distinguished Engineer, Core DevOps", "SRE/DevOps"),
         ("Staff Engineer, Site Reliability", "SRE/DevOps"),
         ("Member of Technical Staff (AI Infrastructure Engineer)", "SRE/DevOps"),
-        # So is bare "analytics".
+        # So are bare "analytics" and "data analysis".
+        ("Senior Manager, Data Analysis (Pricing)", "DA/BI"),
+        ("Software Engineer, Data Analysis Platform", "SWE/DE"),
+        ("Machine Learning Engineer, Data Analysis", "DS/ML/Algos"),
         ("Senior Product Analytics Manager - Online Platforms", "DA/BI"),
         ("Analyst (Supply Analytics, Bangkok-based, Relocation provided)", "DA/BI"),
         ("Portfolio Analytics Engineer - Vice President", "SWE/DE"),
@@ -257,6 +260,7 @@ def test_classify_job_keeps_scientists_named_by_field_as_noise(title):
         "Staff Silicon Product Engineer",
         "Data Center Infrastructure Engineering Program Manager",
         "Senior Product Manager - Interactive Analytics",
+        "Product Manager, Data Analysis",
         "Principal, Strategic Finance & Analytics, Acquisition",
         "Advisory Solution Consultant - Data & Analytics",
     ],
