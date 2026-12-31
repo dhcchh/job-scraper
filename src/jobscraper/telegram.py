@@ -5,26 +5,22 @@ import html
 import logging
 import sys
 import time
+from collections.abc import Iterable
 
 import requests
 
 from jobscraper import config
 from jobscraper.cli import configure_logging
 from jobscraper.enrichment.classify_region import office_countries
+from jobscraper.enrichment.classify_tags import AREAS, main_area
 from jobscraper.models import Job
 
 logger = logging.getLogger(__name__)
 
 _SEND_MESSAGE_URL = "https://api.telegram.org/bot{token}/sendMessage"
 
-# Digest sections, in message order.
-DIGEST_CATEGORIES: tuple[str, ...] = (
-    "DA/BI",
-    "DS/ML/Algos",
-    "SWE/DE",
-    "SRE/DevOps",
-    "QT/QR",
-)
+# Digest sections, in message order: a data group's own first.
+_DIGEST_AREAS = ("data", "ai", "software", "infrastructure", "trading")
 
 # Role messages (the group digest and the DM alerts) only cover these.
 SG_HK_COUNTRIES = frozenset({"Singapore", "Hong Kong"})
@@ -42,40 +38,37 @@ def has_sg_hk_office(job: Job) -> bool:
     return any(country in SG_HK_COUNTRIES for country in office_countries(job.location))
 
 
-def build_digest_text(
-    new_jobs_by_category: dict[str, list[Job]], tracker_url: str
-) -> str | None:
-    """List new SG/HK postings by category, or return None when there are none."""
-    category_blocks = []
-    total = 0
-    for category in DIGEST_CATEGORIES:
-        jobs = [
-            job
-            for job in new_jobs_by_category.get(category) or []
-            if has_sg_hk_office(job)
-        ]
-        if not jobs:
-            continue
-        total += len(jobs)
-        entries = [_format_entry(job) for job in jobs]
-        category_blocks.append(f"<b>{_escape(category)}</b>\n" + "\n".join(entries))
+def build_digest_text(new_jobs: Iterable[Job], tracker_url: str) -> str | None:
+    """List new SG/HK postings by area, or return None when there are none.
 
-    if not category_blocks:
+    A job with tags in several areas is listed once, under the first one.
+    """
+    entries: dict[str, list[str]] = {area: [] for area in _DIGEST_AREAS}
+    for job in new_jobs:
+        if has_sg_hk_office(job):
+            entries[main_area(job.tags)].append(_format_entry(job))
+    area_blocks = [
+        f"<b>{_escape(AREAS[area])}</b>\n" + "\n".join(lines)
+        for area, lines in entries.items()
+        if lines
+    ]
+    if not area_blocks:
         return None
 
+    total = sum(len(lines) for lines in entries.values())
     header = f"\U0001f4e6 {total} new SG/HK role(s)"
     footer = (
         "Older roles are in the "
         f'<a href="{_escape(tracker_url, quote=True)}">job tracker</a>, '
         "open to every member of the group."
     )
-    return "\n\n".join([header, *category_blocks, footer])
+    return "\n\n".join([header, *area_blocks, footer])
 
 
 def _format_entry(job: Job) -> str:
     """Format one posting as "Firm · title (location)", the title linked.
 
-    One line each, so `_chunk` can split a long category between lines.
+    One line each, so `_chunk` can split a long section between lines.
     """
     title = _escape(job.title)
     if job.url:
@@ -128,13 +121,13 @@ def _chunk(text: str, limit: int | None = None) -> list[str]:
     return chunks
 
 
-def send_digest(new_jobs_by_category: dict[str, list[Job]], tracker_url: str) -> None:
+def send_digest(new_jobs: Iterable[Job], tracker_url: str) -> None:
     """Build and best-effort send the configured job digest."""
     if not config.TELEGRAM_BOT_TOKEN or not config.TELEGRAM_CHAT_ID:
         logger.debug("telegram digest: not configured, skipping")
         return
 
-    text = build_digest_text(new_jobs_by_category, tracker_url)
+    text = build_digest_text(new_jobs, tracker_url)
     if text is None:
         logger.info("telegram digest: nothing new to report, skipping")
         return

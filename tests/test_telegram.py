@@ -10,91 +10,69 @@ from jobscraper.models import Job
 _SHEET_URL = "https://docs.google.com/spreadsheets/d/test-sheet-id"
 
 
-def _job(title, board="Acme", location="Singapore", url="https://example.com/1"):
+def _job(
+    title, board="Acme", location="Singapore", url="https://example.com/1",
+    tags=("data-analysis",),
+):
     return Job(
-        board, "1", title, "Eng", location, url, "", datetime.date(2026, 9, 12)
+        board, "1", title, "Eng", location, url, "", datetime.date(2026, 9, 12), tags=tags
     )
 
 
-def test_build_digest_text_is_none_when_every_category_is_empty():
-    assert telegram.build_digest_text({}, _SHEET_URL) is None
-    assert (
-        telegram.build_digest_text(
-            {"DA/BI": [], "SWE/DE": [], "DS/ML/Algos": []}, _SHEET_URL
-        )
-        is None
-    )
+def test_build_digest_text_is_none_without_new_jobs():
+    assert telegram.build_digest_text([], _SHEET_URL) is None
 
 
-def test_build_digest_text_includes_only_nonempty_categories_in_order():
+def test_build_digest_text_groups_jobs_by_area_with_data_first():
     text = telegram.build_digest_text(
-        {
-            "SWE/DE": [_job("Software Engineer")],
-            "DA/BI": [_job("Data Analyst")],
-        },
+        [
+            _job("Quant Trader", tags=("trading",)),
+            _job("Site Reliability Engineer", tags=("reliability", "cloud")),
+            _job("Software Engineer", tags=("general-software",)),
+            _job("Data Analyst"),
+        ],
         _SHEET_URL,
     )
-    assert text is not None
-    # DIGEST_CATEGORIES order, not insertion order.
-    assert text.index("DA/BI") < text.index("SWE/DE")
-    assert "DS/ML/Algos" not in text
-    assert "2 new SG/HK role(s)" in text
+    parts = ["4 new SG/HK role(s)", "<b>Data</b>", "<b>Software</b>", "<b>Infrastructure</b>", "<b>Trading</b>", "job tracker"]
+    assert sorted(parts, key=text.index) == parts
+    assert "<b>AI</b>" not in text
 
 
-def test_build_digest_text_lists_sre_devops_then_qt_qr_last():
+def test_build_digest_text_lists_a_job_once_under_its_first_tag():
     text = telegram.build_digest_text(
-        {
-            "QT/QR": [_job("Quant Trader")],
-            "SRE/DevOps": [_job("Site Reliability Engineer")],
-            "SWE/DE": [_job("Software Engineer")],
-        },
+        [_job("Data Engineer, ML Platform", tags=("data-engineering", "ml-infrastructure", "backend"))],
         _SHEET_URL,
     )
-    assert text is not None
-    assert (
-        text.index("<b>SWE/DE</b>")
-        < text.index("<b>SRE/DevOps</b>")
-        < text.index("<b>QT/QR</b>")
-        < text.index("job tracker")
-    )
-    assert "3 new SG/HK role(s)" in text
+    assert text.count("Data Engineer, ML Platform") == 1
+    assert "<b>Data</b>\n" in text and "<b>AI</b>" not in text
+    assert "1 new SG/HK role(s)" in text
 
 
-def test_build_digest_text_leaves_out_categories_outside_the_digest():
-    text = telegram.build_digest_text(
-        {"Not A Category": [_job("Software Engineer")]}, _SHEET_URL
-    )
-    assert text is None
+def test_the_digest_has_a_section_for_every_area():
+    assert sorted(telegram._DIGEST_AREAS) == sorted(telegram.AREAS)
 
 
 def test_build_digest_text_lists_each_posting_with_its_title_linked():
     text = telegram.build_digest_text(
-        {
-            "SWE/DE": [
-                _job("Backend Engineer", board="Grab", url="https://grab.example/1"),
-                _job("Frontend Engineer", board="Grab", url="https://grab.example/2"),
-                _job("Support Engineer", board="Wise", location="Hong Kong"),
-            ],
-        },
+        [
+            _job("Backend Engineer", board="Acme", tags=("backend",)),
+            _job("Mobile Engineer", board="Beta", location="Hong Kong", tags=("mobile",)),
+        ],
         _SHEET_URL,
     )
-    assert 'Grab · <a href="https://grab.example/1">Backend Engineer</a> (Singapore)' in text
-    assert 'Grab · <a href="https://grab.example/2">Frontend Engineer</a> (Singapore)' in text
-    assert "Wise · " in text and "Support Engineer</a> (Hong Kong)" in text
-    # One shared "SWE/DE" header for all three postings, not repeated per line.
-    assert text.count("SWE/DE") == 1
+    assert 'Acme · <a href="https://example.com/1">Backend Engineer</a> (Singapore)' in text
+    assert 'Beta · <a href="https://example.com/1">Mobile Engineer</a> (Hong Kong)' in text
+    assert text.count("<b>Software</b>") == 1
 
 
 def test_build_digest_text_keeps_only_postings_with_a_sg_or_hk_office():
     text = telegram.build_digest_text(
-        {
-            "SWE/DE": [
+        [
                 _job("Multi-office Engineer", location="Tokyo, Japan | Singapore"),
                 _job("Tokyo Engineer", location="Tokyo, Japan"),
                 _job("Jakarta Engineer", location="Jakarta, Indonesia"),
                 _job("Unknown Engineer", location=""),
             ],
-        },
         _SHEET_URL,
     )
     assert "1 new SG/HK role(s)" in text
@@ -106,30 +84,28 @@ def test_build_digest_text_keeps_only_postings_with_a_sg_or_hk_office():
 
 def test_build_digest_text_is_none_when_no_posting_is_in_sg_or_hk():
     text = telegram.build_digest_text(
-        {"DA/BI": [_job("Data Analyst", location="Sydney, Australia")]}, _SHEET_URL
+        [_job("Data Analyst", location="Sydney, Australia")], _SHEET_URL
     )
     assert text is None
 
 
 def test_build_digest_text_shows_an_unlinked_title_when_the_url_is_blank():
-    text = telegram.build_digest_text({"DA/BI": [_job("Data Analyst", url="")]}, _SHEET_URL)
-    block = text.split("\n\n")[1]  # the DA/BI category block
+    text = telegram.build_digest_text([_job("Data Analyst", url="")], _SHEET_URL)
+    block = text.split("\n\n")[1]  # the Data section
     assert "Acme · Data Analyst (Singapore)" in block
     assert "<a " not in block
 
 
 def test_build_digest_text_escapes_html_special_characters():
     text = telegram.build_digest_text(
-        {
-            "DA/BI": [
+        [
                 _job(
                     "Data <Analyst>",
                     board="A&B <Co>",
                     location="R&D Centre, Singapore",
                     url='https://example.com/jobs?a=1&b="2"',
                 )
-            ]
-        },
+            ],
         _SHEET_URL,
     )
     assert "A&amp;B &lt;Co&gt;" in text
@@ -140,13 +116,13 @@ def test_build_digest_text_escapes_html_special_characters():
 
 
 def test_build_digest_text_ends_with_a_link_to_the_spreadsheet():
-    text = telegram.build_digest_text({"DA/BI": [_job("Data Analyst")]}, _SHEET_URL)
+    text = telegram.build_digest_text([_job("Data Analyst")], _SHEET_URL)
     assert f'<a href="{_SHEET_URL}">' in text.split("\n\n")[-1]
 
 
 def test_build_digest_text_escapes_quotes_in_the_sheet_url():
     url = 'https://example.com/sheet?x="y"'
-    text = telegram.build_digest_text({"DA/BI": [_job("Data Analyst")]}, url)
+    text = telegram.build_digest_text([_job("Data Analyst")], url)
     assert 'href="https://example.com/sheet?x=&quot;y&quot;"' in text
 
 
@@ -172,7 +148,7 @@ def test_chunk_splits_a_single_oversized_section_line_by_line():
 
 
 def test_chunk_carries_a_section_header_into_every_continuation_chunk():
-    """A section's first line (e.g. build_digest_text's "<b>Category</b>"
+    """A section's first line (e.g. build_digest_text's "<b>Data</b>"
     header) must survive into every chunk the rest of that section gets
     split into -- otherwise a continuation chunk carries none of the
     context explaining what its lines are about."""
@@ -186,42 +162,42 @@ def test_chunk_carries_a_section_header_into_every_continuation_chunk():
 
 
 def test_build_digest_text_and_chunk_keep_every_message_self_describing():
-    """End-to-end reproduction of a busy category: enough postings that
-    _chunk must split the category block line by line. Every resulting chunk of that block must still name the category,
+    """End-to-end reproduction of a busy area: enough postings that
+    _chunk must split its section line by line. Every resulting chunk must still name the area,
     matching test_chunk_carries_a_section_header_into_every_continuation_chunk
     but through the real build_digest_text output."""
     jobs = [_job(f"Role {i}", board=f"Firm {i}") for i in range(50)]
-    text = telegram.build_digest_text({"DA/BI": jobs}, _SHEET_URL)
+    text = telegram.build_digest_text(jobs, _SHEET_URL)
     chunks = telegram._chunk(text, limit=200)
     assert len(chunks) > 1
     body_chunks = [c for c in chunks if "Firm" in c]
     assert len(body_chunks) > 1  # actually exercises the split, not a fluke
     for chunk in body_chunks:
-        assert "DA/BI" in chunk
+        assert "<b>Data</b>" in chunk
 
 
-def test_chunk_splits_cleanly_at_section_boundaries_across_categories():
-    """Several categories that are each individually small but together
+def test_chunk_splits_cleanly_at_section_boundaries_across_areas():
+    """Several areas that are each individually small but together
     exceed the limit should split at the "\\n\\n" section boundaries between
-    them, never falling into the line-by-line fallback -- each category's
+    them, never falling into the line-by-line fallback -- each area's
     header and its lines should always land in the same chunk."""
     text = telegram.build_digest_text(
-        {
-            "DA/BI": [_job("Data Analyst", board="Acme", location="Singapore")],
-            "DS/ML/Algos": [_job("Data Scientist", board="Beta", location="Singapore")],
-            "SWE/DE": [_job("Engineer", board="Gamma", location="Hong Kong")],
-        },
+        [
+            _job("Data Analyst", board="Acme"),
+            _job("ML Engineer", board="Beta", tags=("machine-learning",)),
+            _job("Engineer", board="Gamma", location="Hong Kong", tags=("backend",)),
+        ],
         _SHEET_URL,
     )
     chunks = telegram._chunk(text, limit=150)
     assert len(chunks) > 1
-    for category, firm in [
-        ("DA/BI", "Acme"),
-        ("DS/ML/Algos", "Beta"),
-        ("SWE/DE", "Gamma"),
+    for area, firm in [
+        ("<b>Data</b>", "Acme"),
+        ("<b>AI</b>", "Beta"),
+        ("<b>Software</b>", "Gamma"),
     ]:
-        matches = [c for c in chunks if category in c and firm in c]
-        assert len(matches) == 1, f"{category}/{firm} should share exactly one chunk"
+        matches = [c for c in chunks if area in c and firm in c]
+        assert len(matches) == 1, f"{area}/{firm} should share exactly one chunk"
 
 
 def test_send_digest_noop_when_not_configured(monkeypatch):
@@ -233,7 +209,7 @@ def test_send_digest_noop_when_not_configured(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fail)
     telegram.send_digest(
-        {"DA/BI": [_job("Data Analyst")]}, tracker_url=_SHEET_URL
+        [_job("Data Analyst")], tracker_url=_SHEET_URL
     )  # must not raise
 
 
@@ -245,7 +221,7 @@ def test_send_digest_noop_when_nothing_new(monkeypatch):
         raise AssertionError("must not call requests.post with nothing new")
 
     monkeypatch.setattr(telegram.requests, "post", fail)
-    telegram.send_digest({"DA/BI": []}, tracker_url=_SHEET_URL)  # must not raise
+    telegram.send_digest([], tracker_url=_SHEET_URL)  # must not raise
 
 
 def test_send_digest_posts_with_chat_and_thread_and_html_parse_mode(monkeypatch):
@@ -265,7 +241,7 @@ def test_send_digest_posts_with_chat_and_thread_and_html_parse_mode(monkeypatch)
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_digest({"DA/BI": [_job("Data Analyst")]}, tracker_url=_SHEET_URL)
+    telegram.send_digest([_job("Data Analyst")], tracker_url=_SHEET_URL)
 
     assert len(calls) == 1
     url, payload, timeout = calls[0]
@@ -273,7 +249,7 @@ def test_send_digest_posts_with_chat_and_thread_and_html_parse_mode(monkeypatch)
     assert payload["chat_id"] == -100123
     assert payload["message_thread_id"] == 42
     assert payload["parse_mode"] == "HTML"
-    assert "DA/BI" in payload["text"]
+    assert "<b>Data</b>" in payload["text"]
     assert _SHEET_URL in payload["text"]
 
 
@@ -294,7 +270,7 @@ def test_send_digest_omits_thread_id_when_unset(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_digest({"DA/BI": [_job("Data Analyst")]}, tracker_url=_SHEET_URL)
+    telegram.send_digest([_job("Data Analyst")], tracker_url=_SHEET_URL)
 
     assert "message_thread_id" not in calls[0]
 
@@ -309,7 +285,7 @@ def test_send_digest_swallows_a_send_failure(monkeypatch):
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
     telegram.send_digest(
-        {"DA/BI": [_job("Data Analyst")]}, tracker_url=_SHEET_URL
+        [_job("Data Analyst")], tracker_url=_SHEET_URL
     )  # must not raise
 
 
@@ -332,7 +308,7 @@ def test_send_digest_sends_multiple_messages_when_over_the_limit(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_digest({"DA/BI": many_jobs}, tracker_url=_SHEET_URL)
+    telegram.send_digest(many_jobs, tracker_url=_SHEET_URL)
 
     assert len(calls) > 1
     for text in calls:
@@ -354,7 +330,7 @@ def test_send_digest_stops_after_a_failed_chunk(monkeypatch):
 
     monkeypatch.setattr(telegram.requests, "post", fake_post)
 
-    telegram.send_digest({"DA/BI": many_jobs}, tracker_url=_SHEET_URL)  # must not raise
+    telegram.send_digest(many_jobs, tracker_url=_SHEET_URL)  # must not raise
 
     assert len(calls) == 1  # stopped after the first failure, no retry storm
 

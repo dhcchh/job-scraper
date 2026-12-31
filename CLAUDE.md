@@ -61,8 +61,8 @@ live writes.
 - `job_boards/*/client.py`: provider payloads to `Job` objects.
 - `models.py`: `Job`, `FIELDS`, date/text handling and URL formulas.
 - `enrichment/`: role, seniority, region and office normalization, and the
-  job tags that will replace roles (stored but not shown yet, see
-  [docs/tagging.md](docs/tagging.md)).
+  job tags that members see ([docs/tagging.md](docs/tagging.md)). Role
+  categories only sort the sheet, and tell tags what kind of job it is.
 - `routing.py`: the managed job tabs and the one rule that puts a job on a
   tab, shared by the scrape, Full Refresh, Backfill and the audit.
 - `cli.py`: logging setup and the Actions step summary for entry points.
@@ -75,7 +75,8 @@ live writes.
 - `sheets/supported_companies.py`: additive firm reference and announcements.
 - `sheets/audit.py`, `quality.py`, `coverage.py`: structural checks and gaps.
 - `telegram.py`, `alerts.py`: optional digest, announcements and operator DMs.
-- `publish.py`: the sheet's jobs, sent to the practice site that members use.
+- `publish.py`: the database's jobs, sent to the practice site that members
+  use. `main.py` calls it once the database is updated.
 - `store/`: the database that will replace the sheet, reached through the
   practice site. Every scrape writes to both.
   - `records.py`: a stored job and its fields. The site's
@@ -204,10 +205,12 @@ live writes.
   through its detail API, which this project does not currently request.
 - Supported companies retains existing firms absent from configuration.
   `ONLY_FIRMS` must never reduce that reference tab to the scrape subset.
-- `publish.py` never writes to the sheet, and the site finds its columns by
-  name: adding one is safe, removing or renaming one breaks the site's Jobs
-  page. A new role category, seniority level or PAC country also needs adding
-  to the site's `shared/jobs.ts`.
+- The site finds the columns of `publish.py` by name: adding one is safe,
+  removing or renaming one breaks the site's Jobs page. A new tag, seniority
+  level or PAC country also needs adding to the site's `shared/jobs.ts`, and
+  deploying there first. The site leaves out a tag it doesn't know.
+- Never send the site's lists when the database wasn't updated: they'd be old
+  jobs with a new date, and the page couldn't warn that updates stopped.
 - Notifications use newly appended rows. A transient failure is retried
   within the run; after that, failures are best effort and have no durable
   retry queue. A thread ID is optional; a token and destination

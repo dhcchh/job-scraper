@@ -5,7 +5,7 @@ salary. The code is the source of truth; this page describes what it does.
 
 - Role keywords: [`classify_roles.py`](../src/jobscraper/enrichment/classify_roles.py)
 - Seniority keywords: [`classify_seniority.py`](../src/jobscraper/enrichment/classify_seniority.py)
-- Tags, stored in the database but not shown yet: [tagging.md](tagging.md)
+- Tags, which members see in place of roles: [tagging.md](tagging.md)
 - Region and country sets: [`classify_region.py`](../src/jobscraper/enrichment/classify_region.py)
 - Location cleanup: [`normalize_location.py`](../src/jobscraper/enrichment/normalize_location.py)
 - Description allowlist: `FIRMS_NEEDING_DESCRIPTION` in [`models.py`](../src/jobscraper/models.py)

@@ -1,9 +1,9 @@
 """Send the open jobs to the practice site, which shows them to its members.
 
-Runs after a command has written to the sheet, reads the sheet, and never
-changes it. The site only searches: which jobs are open, and when each was
-first seen, is still decided here. Disabled unless JOBS_URL and JOBS_KEY are
-set.
+The daily run does this after it has updated the database (`store/`). As a
+command, it reads the database and sends the same lists again. The site only
+searches: which jobs are open, and when each was first seen, is decided here.
+Disabled unless JOBS_URL and JOBS_KEY are set.
 
 The site finds columns by name (`shared/jobs.ts` in its repository), so
 adding one here is safe. Removing or renaming one isn't.
@@ -15,8 +15,8 @@ import html
 import json
 import logging
 import time
+from collections.abc import Iterable
 
-import gspread
 import requests
 
 from jobscraper import config
@@ -27,21 +27,17 @@ from jobscraper.enrichment.classify_region import (
     classify_region,
     is_excluded,
     office_countries,
-    tab_name,
 )
-from jobscraper.enrichment.classify_roles import CATEGORIES
-from jobscraper.models import FIELDS
-from jobscraper.quality import validate_rows
-from jobscraper.sheets.backfill import (
-    _extract_url,
-    _read_row_values,
-    _tab_rows_for_refresh,
-)
-from jobscraper.sheets.writer import get_spreadsheet, get_worksheet
+from jobscraper.enrichment.classify_roles import classify_job
+from jobscraper.enrichment.classify_tags import main_area
+from jobscraper.models import Job
+from jobscraper.store import client
+from jobscraper.store.records import StoredJob
 
 logger = logging.getLogger(__name__)
 
-# The site's ID for each category. A job has the role of the tab it's on.
+# What the site showed before tags, by category. Still sent, so that it can
+# go back to its previous version. It goes when the sheet does.
 ROLES = {
     "DS/ML/Algos": "ai",
     "DA/BI": "analysis",
@@ -49,10 +45,17 @@ ROLES = {
     "QT/QR": "quant",
     "SRE/DevOps": "sre",
 }
+_ROLE_BY_AREA = {
+    "software": "software",
+    "data": "analysis",
+    "ai": "ai",
+    "trading": "quant",
+    "infrastructure": "sre",
+}
 
 COLUMNS = (
     "id", "company", "title", "location", "places", "level", "type", "team",
-    "salary", "url", "posted", "found", "role", "description",
+    "salary", "url", "posted", "found", "tags", "role", "description",
 )
 
 ASIA_PACIFIC = "Asia-Pacific"
@@ -64,54 +67,53 @@ _RETRY_WAITS = (5, 20)
 _TIMEOUT_SECONDS = 30
 
 
-def read_jobs(spreadsheet: gspread.Spreadsheet) -> dict[str, list[dict]]:
-    """Read every job tab into the site's lists, by region.
+def site_lists(stored: Iterable[StoredJob]) -> dict[str, list[dict]]:
+    """Sort the open jobs into the site's lists, by region.
 
-    A missing, empty or damaged tab stops everything: the site keeps its
-    last good list, which is better than one with a role missing.
+    A region without jobs stops everything: the site keeps its last good
+    list, which is better than an empty one.
     """
     jobs: dict[str, list[dict]] = {region: [] for region in REGIONS}
-    seen: set[tuple[str, str]] = set()
-    for category, _keywords in CATEGORIES:
-        for region in REGIONS:
-            tab = tab_name(category, region)
-            loaded = _tab_rows_for_refresh(get_worksheet(spreadsheet, tab))
-            if loaded is None or None in loaded[1].values():
-                raise RuntimeError(f"{tab!r} is empty or is missing a column")
-            data_rows, index, url_cells = loaded
-            rows = [_read_row_values(row, index) for row in data_rows]
-            validate_rows([[row[field] for field in FIELDS] for row in rows])
-            for row, url_cell in zip(rows, url_cells):
-                key = (row["board"], row["job_id"])
-                # A blank row, or one that a refresh hasn't moved off its old tab.
-                if not all(key) or key in seen:
-                    continue
-                seen.add(key)
-                jobs[region].append(_site_job(row, _extract_url(url_cell), category))
+    for job in stored:
+        jobs[classify_region(job.location)].append(_site_job(job))
     empty = [region for region, found in jobs.items() if not found]
     if empty:
         raise RuntimeError(f"no jobs at all for {', '.join(empty)}")
     return jobs
 
 
-def _site_job(row: dict[str, str], url: str, category: str) -> dict:
+def _site_job(job: StoredJob) -> dict:
+    tags = job.tags.split(",")
     return {
-        "id": row["job_id"],
-        "company": row["board"],
-        "title": _clean(row["title"]),
-        "location": _clean(row["location"]),
-        "places": places(row["location"]),
-        "level": row["seniority"],
-        "type": row["company_type"],
-        "team": _clean(row["department"]),
-        "salary": _clean(row["salary"]),
-        "url": url if url.startswith(("https://", "http://")) else "",
-        "posted": row["first_published"],
-        "found": row["scraped_date"],
-        "role": ROLES[category],
+        "id": job.id,
+        "company": job.company,
+        "title": _clean(job.title),
+        "location": _clean(job.location),
+        "places": places(job.location),
+        "level": job.level,
+        "type": job.type,
+        "team": _clean(job.team),
+        "salary": _clean(job.salary),
+        "url": job.url if job.url.startswith(("https://", "http://")) else "",
+        "posted": job.posted,
+        "found": job.found,
+        "tags": tags,
+        "role": _role(job, tags),
         # Blank unless the firm is in FIRMS_NEEDING_DESCRIPTION.
-        "description": row["description"].strip(),
+        "description": job.description.strip(),
     }
+
+
+def _role(job: StoredJob, tags: list[str]) -> str:
+    category = classify_job(
+        Job(
+            job.company, job.id, job.title, job.team, job.location, job.url, "",
+            datetime.date.fromisoformat(job.found),
+            company_type=job.type, source=job.source,
+        )
+    )
+    # Today's rules may not track a job whose board has been failing.
+    return ROLES[category] if category else _ROLE_BY_AREA[main_area(tags)]
 
 
 def _clean(text: str) -> str:
@@ -180,17 +182,21 @@ def send(region: str, jobs: list[dict], updated: datetime.datetime) -> None:
         time.sleep(wait)
 
 
-def publish() -> None:
-    if not config.JOBS_URL or not config.JOBS_KEY:
-        logger.info("publish: not configured, skipping")
-        return
-    # Both lists are read and checked before either is sent.
-    jobs = read_jobs(get_spreadsheet(read_only=True))
+def publish(stored: Iterable[StoredJob]) -> None:
+    """Send both lists, once both are ready."""
+    jobs = site_lists(stored)
     updated = datetime.datetime.now(datetime.timezone.utc)
     for region, found in jobs.items():
         send(region, found, updated)
 
 
+def run() -> None:
+    if not client.is_configured():
+        logger.info("publish: not configured, skipping")
+        return
+    publish(client.read_state().jobs.values())
+
+
 if __name__ == "__main__":
     configure_logging()
-    publish()
+    run()

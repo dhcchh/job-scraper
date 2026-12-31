@@ -139,8 +139,9 @@ def test_update_store_saves_a_run_and_backs_up_on_sundays(site, monkeypatch):
     monkeypatch.setattr(config, "FORCE_PRUNE_FIRMS", frozenset())
     client.save_state(state(job("1"), job("2")))
     sunday = datetime.date(2027, 1, 3)
-    changes = update.update_store([job("1"), job("3", day=sunday)], {"Acme"}, sunday)
-    assert "1 added, 0 updated, 1 closed." in update.summary_markdown(changes)
+    done = update.update_store([job("1"), job("3", day=sunday)], {"Acme"}, sunday)
+    assert "1 added, 0 updated, 1 closed." in update.summary_markdown(done.changes)
+    assert client.read_state().jobs == done.state.jobs
     assert client.read_state().companies == {"Acme": "Fintech"}
     [(day, backup)] = site.backups.items()
     assert day == "2027-01-03"
@@ -154,4 +155,3 @@ def test_update_store_saves_a_run_and_backs_up_on_sundays(site, monkeypatch):
 def test_without_the_site_nothing_happens(monkeypatch):
     monkeypatch.setattr(config, "JOBS_KEY", "")
     assert update.update_store([job()], {"Acme"}, TODAY) is None
-    assert update.summary_markdown(None) == ""

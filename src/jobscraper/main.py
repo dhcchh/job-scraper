@@ -13,6 +13,7 @@ from jobscraper.enrichment.classify_region import tab_name
 from jobscraper.enrichment.classify_roles import CATEGORIES
 from jobscraper.job_boards import fetchers
 from jobscraper.models import Job
+from jobscraper.publish import publish
 from jobscraper.routing import JOB_TABS, route_job
 from jobscraper.sheets import prune_holds
 from jobscraper.sheets.supported_companies import sync_and_announce
@@ -26,7 +27,7 @@ from jobscraper.sheets.writer import (
     plan_prune,
 )
 from jobscraper.store.update import summary_markdown as store_summary, update_store
-from jobscraper.telegram import DIGEST_CATEGORIES, send_digest
+from jobscraper.telegram import send_digest
 
 logger = logging.getLogger(__name__)
 
@@ -200,35 +201,30 @@ def run() -> None:
     )
     write_step_summary(markdown + coverage_markdown(locations, titles))
 
-    send_digest(
-        {
-            category: newly_appended_by_tab.get(tab_name(category, "PAC"), [])
-            for category in DIGEST_CATEGORIES
-        },
-        tracker_url=config.tracker_url(spreadsheet.url),
-    )
-    # SG/HK are PAC, and a data-engineering title can land on any category's
-    # tab (DS/ML/Algos wins "ML Data Engineer"), so every new PAC row is checked.
-    send_alerts(
-        [
-            job
-            for category, _keywords in CATEGORIES
-            for job in newly_appended_by_tab.get(tab_name(category, "PAC"), [])
-        ],
-        spreadsheet_url=spreadsheet.url,
-    )
+    # Both only cover Singapore and Hong Kong, which are PAC.
+    new_pac_jobs = [
+        job
+        for category, _keywords in CATEGORIES
+        for job in newly_appended_by_tab.get(tab_name(category, "PAC"), [])
+    ]
+    send_digest(new_pac_jobs, tracker_url=config.tracker_url(spreadsheet.url))
+    send_alerts(new_pac_jobs, spreadsheet_url=spreadsheet.url)
     # Last, so a failed write here can't stop the summary or the alerts. If
     # it fails, the next run counts from the holds as they were.
     prune_holds.save_holds(spreadsheet, holds_tab, review.holds)
 
     problems = []
-    # The database that will replace the sheet gets the same run. The sheet is
-    # done by now, so a failure here is reported but costs nothing.
+    # The database that will replace the sheet gets the same run, and the site
+    # shows what it holds. If this fails, the sheet and the digest are done,
+    # and the site keeps its last lists and says how old they are.
     try:
-        write_step_summary(store_summary(update_store(all_jobs, fetched_firms, _today())))
+        update = update_store(all_jobs, fetched_firms, _today())
+        if update is not None:
+            write_step_summary(store_summary(update.changes))
+            publish(update.state.jobs.values())
     except Exception as exc:
-        logger.exception("database: not updated")
-        problems.append(f"database not updated: {exc}")
+        logger.exception("database or site: not updated")
+        problems.append(f"database or site not updated: {exc}")
     if failed_firms:
         problems.append("failed board fetches: " + _with_reasons(failed_firms))
     if held_back:

@@ -123,18 +123,6 @@ jobs:
           ONLY_FIRMS: ${{ steps.changed_boards.outputs.firms }}
         run: uv run python -m jobscraper.main
 
-      # Also when boards failed: the sheet is still right, and the scraper ends
-      # with an error if even one did. Not when nothing was written.
-      - name: Publish jobs to the practice site
-        if: ${{ !cancelled() && steps.write.outcome != 'skipped' }}
-        env:
-          GOOGLE_SHEET_TITLE: ${{ secrets.GOOGLE_SHEET_TITLE }}
-          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
-          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-          JOBS_URL: ${{ secrets.JOBS_URL }}
-          JOBS_KEY: ${{ secrets.JOBS_KEY }}
-        run: uv run python -m jobscraper.publish
-
       # While both are kept. A difference is a warning, not a failure.
       - name: Compare the database with the sheet
         if: ${{ !cancelled() && steps.write.outcome != 'skipped' }}

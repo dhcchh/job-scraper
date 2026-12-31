@@ -1,5 +1,6 @@
 """Bring the database up to date with one run's postings."""
 
+import dataclasses
 import datetime
 import logging
 from collections.abc import Collection, Iterable
@@ -8,15 +9,24 @@ from jobscraper import config
 from jobscraper.models import Job
 from jobscraper.store import client
 from jobscraper.store.changes import Changes, changed_fields, plan_changes
+from jobscraper.store.records import State
 
 logger = logging.getLogger(__name__)
 
 _BACKUP_WEEKDAY = 6  # Sunday
 
 
+@dataclasses.dataclass(frozen=True, slots=True)
+class Update:
+    """What a run changed, and what the database holds after it."""
+
+    changes: Changes
+    state: State
+
+
 def update_store(
     fetched: Iterable[Job], fetched_firms: Collection[str], today: datetime.date
-) -> Changes | None:
+) -> Update | None:
     """Save what changed, or do nothing where the site isn't configured."""
     if not client.is_configured():
         logger.info("database: not configured, skipping")
@@ -42,14 +52,13 @@ def update_store(
         len(changes.closed),
         written,
     )
+    after = changes.applied_to(state)
     if today.weekday() == _BACKUP_WEEKDAY:
-        client.save_backup(changes.applied_to(state), today)
-    return changes
+        client.save_backup(after, today)
+    return Update(changes, after)
 
 
-def summary_markdown(changes: Changes | None) -> str:
-    if changes is None:
-        return ""
+def summary_markdown(changes: Changes) -> str:
     return (
         "\n### Database\n\n"
         f"{len(changes.added)} added, {len(changes.updated)} updated, "

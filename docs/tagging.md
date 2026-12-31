@@ -1,12 +1,13 @@
 # Job tags
 
-Tags say what a job works on. They'll replace the five role categories on the
-practice site, in Telegram and in storage.
+Tags say what a job works on. They replace the five role categories on the
+practice site and in Telegram.
 
-**Status (2026-12-31):** the scrape tags every board while it still has the
-descriptions, and stores the tags in the database that will replace the sheet
-([README](../README.md#database)). The sheet, the site and Telegram still go
-by role. Next is switching them to tags.
+- The scrape tags every board while it still has the descriptions, and stores
+  the tags in the [database](../README.md#database).
+- Members choose an area and any of its tags on the site.
+- The Telegram digest lists a job once, under the area of its first tag.
+- Only the sheet still goes by role, until the database replaces it.
 
 - Rules: [`classify_tags.py`](../src/jobscraper/enrichment/classify_tags.py)
 - Tests: `tests/enrichment/test_classify_tags.py`
@@ -26,6 +27,7 @@ by role. Next is switching them to tags.
    Data Platform.
 2. **Or enough of its duties do.** A duty is a sentence in which a doing verb
    (build, design, maintain, own...) leads to the thing built.
+   Tags from the title come first, in the order the title names them.
 3. **Or nothing else applies:** General Software, General Infrastructure, Data
    Analysis, Machine Learning or Quant Research, by the kind of job.
 
@@ -109,4 +111,5 @@ Open Asia-Pacific jobs, with Singapore in brackets:
 - Add or edit a tag in `TAGS`, with a test for each new pattern.
 - Read at least 10 random matches from postings you didn't tune on. If fewer
   than 9 in 10 are right, make the tag title only.
-- The practice site's `shared/jobs.ts` will need the same tag IDs.
+- The practice site's `shared/jobs.ts` has the same IDs, names, areas and
+  order. Add a new tag there first, and deploy it.

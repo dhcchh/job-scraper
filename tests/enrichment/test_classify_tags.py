@@ -5,7 +5,7 @@ import datetime
 import pytest
 
 from jobscraper.enrichment.classify_roles import CATEGORIES, classify_job
-from jobscraper.enrichment.classify_tags import FALLBACK, TAGS, tag_board
+from jobscraper.enrichment.classify_tags import FALLBACK, TAGS, main_area, tag_board
 from jobscraper.models import Job
 
 _TODAY = datetime.date(2026, 12, 31)
@@ -79,6 +79,7 @@ def test_title_names_the_tags(title, expected):
         # "Analyst" is a grade at banks, and quant analysts do quant research.
         ("Applications Developer Technology Lead Analyst", {"general-software"}),
         ("Quantitative Analyst", {"quant-research"}),
+        ("FPGA Engineer, Center for Quantum Computing", {"embedded"}),
     ],
 )
 def test_title_look_alikes(title, expected):
@@ -190,6 +191,14 @@ def test_untracked_postings_help_to_find_boilerplate():
     titles = ["Data Analyst", "Recruiter", "Office Manager"]
     jobs = [_job(title, text, job_id=str(i)) for i, title in enumerate(titles)]
     assert tag_board(jobs) == [("data-analysis",), (), ()]
+
+
+def test_title_tags_are_in_the_order_the_title_names_them():
+    [tags] = tag_board([_job("Machine Learning Engineer, Backend")])
+    assert tags == ("machine-learning", "backend")
+    [tags] = tag_board([_job("Full Stack Engineer, Data Platform")])
+    assert tags == ("backend", "frontend", "data-platform")
+    assert main_area(tags) == "software"
 
 
 def test_title_tags_come_before_duty_tags():

@@ -10,93 +10,61 @@ import requests
 
 from jobscraper import config, publish
 from jobscraper.enrichment.classify_roles import CATEGORIES
-from jobscraper.models import FIELDS, hyperlink_formula
-from jobscraper.routing import JOB_TABS
+from jobscraper.enrichment.classify_tags import AREAS
+from jobscraper.store.records import State, StoredJob
 
 _NOW = datetime.datetime(2026, 12, 30, 4, 0, tzinfo=datetime.timezone.utc)
 
 
-def _row(job_id="1", **kwargs):
-    values = dict.fromkeys(FIELDS, "")
-    values |= {
-        "board": "Acme", "job_id": job_id, "title": "Backend Engineer", "location": "Singapore",
-        "seniority": "Unspecified", "company_type": "Fintech", "department": "Payments",
-        "url": hyperlink_formula(f"https://example.com/{job_id}"), "scraped_date": "2026-12-19",
+def _job(job_id="1", **fields):
+    values = {
+        "company": "Acme", "id": job_id, "title": "Backend Engineer", "location": "Singapore",
+        "team": "Payments", "level": "Unspecified", "type": "Fintech", "tags": "backend,low-latency",
+        "salary": "", "url": f"https://example.com/{job_id}", "posted": "", "found": "2026-12-19",
+        "source": "Greenhouse", "description": "",
     }
-    return [(values | kwargs)[field] for field in FIELDS]
+    return StoredJob(**(values | fields))
 
 
-class _Worksheet:
-    def __init__(self, rows, header=FIELDS):
-        self.values = [list(header), *rows] if header else []
-
-    def get_all_values(self):
-        url = FIELDS.index("url")
-        # The sheet shows a link's label, not its address.
-        rows = [[*row[:url], "Apply" if row[url] else "", *row[url + 1:]] for row in self.values[1:]]
-        return [*self.values[:1], *rows]
-
-    def get(self, _range, **_kwargs):
-        return [[row[FIELDS.index("url")]] for row in self.values[1:]]
+_ELSEWHERE = _job("elsewhere", location="London, United Kingdom")
 
 
-def _sheet(**tabs):
-    """A sheet with one job on every tab, apart from the tabs given."""
-    filled = {tab: _Worksheet([_row(f"job-{i}")]) for i, tab in enumerate(JOB_TABS)}
-    filled |= tabs
-    return SimpleNamespace(worksheet=filled.__getitem__)
+def _site_job(**fields):
+    [job] = publish.site_lists([_job(**fields), _ELSEWHERE])["PAC"]
+    return job
 
 
-def _read(*rows, tab="SWE/DE - PAC"):
-    region = tab.rsplit(" - ")[1]
-    found = publish.read_jobs(_sheet(**{tab: _Worksheet(rows)}))[region]
-    return [job for job in found if not job["id"].startswith("job-")]
-
-
-def test_every_category_has_a_role_on_the_site():
+def test_every_category_and_area_has_a_role_on_the_site():
     assert set(publish.ROLES) == {category for category, _keywords in CATEGORIES}
+    assert set(publish._ROLE_BY_AREA) == set(AREAS)
+    assert set(publish._ROLE_BY_AREA.values()) == set(publish.ROLES.values())
 
 
-def test_reads_every_tab_and_the_address_behind_each_link():
-    jobs = publish.read_jobs(_sheet())
-    assert {region: len(found) for region, found in jobs.items()} == {"PAC": 5, "RoW": 5}
-    assert {job["role"] for job in jobs["PAC"]} == set(publish.ROLES.values())
-    [job] = _read(_row("7", first_published="2026-12-01", salary="S$1"))
-    assert job == {
+def test_sorts_jobs_into_the_two_lists():
+    jobs = publish.site_lists([_job("7", posted="2026-12-01", salary="S$1"), _ELSEWHERE])
+    assert [job["id"] for job in jobs["RoW"]] == ["elsewhere"]
+    assert jobs["PAC"] == [{
         "id": "7", "company": "Acme", "title": "Backend Engineer", "location": "Singapore",
         "places": ["Singapore"], "level": "Unspecified", "type": "Fintech", "team": "Payments",
         "salary": "S$1", "url": "https://example.com/7", "posted": "2026-12-01",
-        "found": "2026-12-19", "role": "software", "description": "",
-    }
-    assert set(job) == set(publish.COLUMNS)
+        "found": "2026-12-19", "tags": ["backend", "low-latency"], "role": "software", "description": "",
+    }]
+    assert set(jobs["PAC"][0]) == set(publish.COLUMNS)
 
 
-def test_a_job_has_the_role_of_its_tab_whatever_its_title():
-    [job] = _read(_row(title="Senior Data Engineer"))
-    assert job["role"] == "software"
-    [job] = _read(_row(title="Senior Data Engineer"), tab="DS/ML/Algos - RoW")
-    assert job["role"] == "ai"
+def test_a_role_comes_from_the_title_or_else_the_main_tag():
+    assert _site_job(title="Senior Data Engineer", tags="data-engineering")["role"] == "software"
+    assert _site_job(title="No Longer Tracked", tags="data-engineering")["role"] == "analysis"
 
 
 def test_sends_the_description_of_a_firm_that_has_one():
-    [job] = _read(_row(board="QRT", description="What you'll do\n- Build R&D tools\n"))
+    job = _site_job(company="QRT", description="What you'll do\n- Build R&D tools\n")
     assert job["description"] == "What you'll do\n- Build R&D tools"
 
 
 def test_cleans_text_and_drops_links_that_are_not_to_a_web_page():
-    [job] = _read(_row(
-        title="  R&amp;D \n Engineer", department="Data  &amp; AI", url=hyperlink_formula("javascript:alert(1)")
-    ))
+    job = _site_job(title="  R&amp;D \n Engineer", team="Data  &amp; AI", url="javascript:alert(1)")
     assert (job["title"], job["team"], job["url"]) == ("R&D Engineer", "Data & AI", "")
-
-
-def test_skips_blank_rows_and_a_job_that_is_on_two_tabs():
-    jobs = publish.read_jobs(_sheet(**{
-        "SWE/DE - PAC": _Worksheet([_row("same"), [""] * len(FIELDS)]),
-        "SRE/DevOps - RoW": _Worksheet([_row("same"), _row("other")]),
-    }))
-    ids = [job["id"] for found in jobs.values() for job in found]
-    assert ids.count("same") == 1 and "" not in ids and "other" in ids
 
 
 @pytest.mark.parametrize("location, expected", [
@@ -112,20 +80,9 @@ def test_places(location, expected):
     assert publish.places(location) == expected
 
 
-@pytest.mark.parametrize("tab, message", [
-    (_Worksheet([], header=()), "is empty or is missing a column"),
-    (_Worksheet([], header=FIELDS[:-1]), "is empty or is missing a column"),
-    (_Worksheet([_row("1"), _row("1")]), "duplicate key"),
-])
-def test_a_damaged_tab_stops_everything(tab, message):
-    with pytest.raises((RuntimeError, ValueError), match=message):
-        publish.read_jobs(_sheet(**{"DA/BI - RoW": tab}))
-
-
 def test_refuses_to_send_a_region_without_jobs():
-    empty = {tab: _Worksheet([]) for tab in JOB_TABS if tab.endswith("PAC")}
     with pytest.raises(RuntimeError, match="no jobs at all for PAC"):
-        publish.read_jobs(_sheet(**empty))
+        publish.site_lists([_ELSEWHERE])
 
 
 @pytest.fixture
@@ -144,12 +101,13 @@ def site(monkeypatch):
     monkeypatch.setattr(config, "JOBS_KEY", "secret-key")
     monkeypatch.setattr(publish.requests, "put", put)
     monkeypatch.setattr(publish.time, "sleep", fake.waits.append)
-    monkeypatch.setattr(publish, "get_spreadsheet", lambda *, read_only: _sheet() if read_only else None)
+    stored = [_job(str(i)) for i in range(5)] + [_ELSEWHERE]
+    monkeypatch.setattr(publish.client, "read_state", lambda: State({job.key: job for job in stored}, {}, {}))
     return fake
 
 
 def test_sends_both_lists_compressed(site):
-    publish.publish()
+    publish.run()
     assert [url for url, _ in site.requests] == ["https://site.test/api/jobs/pac", "https://site.test/api/jobs/row"]
     _, sent = site.requests[0]
     assert sent["params"] == {"jobs": 5}
@@ -164,7 +122,7 @@ def test_does_nothing_until_it_is_set_up(site, monkeypatch):
     for name in ("JOBS_URL", "JOBS_KEY"):
         with monkeypatch.context() as patch:
             patch.setattr(config, name, "")
-            publish.publish()
+            publish.run()
     assert site.requests == []
 
 

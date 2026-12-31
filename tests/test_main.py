@@ -9,6 +9,9 @@ from jobscraper import main
 from jobscraper.models import Job
 from jobscraper.sheets import prune_holds
 from jobscraper.sheets.writer import PrunePlan
+from jobscraper.store.changes import Changes
+from jobscraper.store.records import State
+from jobscraper.store.update import Update
 
 
 def _job(firm, job_id, title="Software Engineer", location="Remote"):
@@ -838,9 +841,7 @@ def test_run_sends_telegram_digest_with_newly_appended_pac_jobs(monkeypatch):
     main.run()
 
     (new_jobs,) = digest_calls
-    assert new_jobs["DA/BI"] == [da_bi_job]
-    assert new_jobs["SWE/DE"] == []
-    assert new_jobs["DS/ML/Algos"] == []
+    assert new_jobs == [da_bi_job]
 
 
 def test_run_passes_every_new_pac_row_to_send_alerts(monkeypatch):
@@ -901,7 +902,7 @@ def test_run_excludes_deliberately_excluded_countries_from_pac_digest(monkeypatc
     main.run()
 
     (new_jobs,) = digest_calls
-    assert new_jobs["SWE/DE"] == []
+    assert new_jobs == []
 
 
 def test_run_sends_telegram_digest_even_on_partial_failure(monkeypatch):
@@ -938,7 +939,7 @@ def test_run_sends_telegram_digest_even_on_partial_failure(monkeypatch):
         main.run()
 
     (new_jobs,) = digest_calls
-    assert new_jobs["DA/BI"] == [good_job]
+    assert new_jobs == [good_job]
 
 
 def test_repeated_held_back_runs_do_not_append_replacement_ids(monkeypatch):
@@ -1158,7 +1159,7 @@ def test_run_releases_a_partial_drop_on_its_third_day(monkeypatch, tmp_path):
     ) in content
 
 
-def test_run_gives_the_database_the_same_postings_after_the_sheet(monkeypatch):
+def test_run_updates_the_database_then_the_site_after_the_sheet(monkeypatch):
     boards = [{"token": "acme", "firm": "Acme", "company_type": "Big Tech"}]
     monkeypatch.setattr(main.config, "GREENHOUSE_BOARDS", boards)
     posting = _job("Acme", "1", location="Singapore")
@@ -1166,21 +1167,26 @@ def test_run_gives_the_database_the_same_postings_after_the_sheet(monkeypatch):
     prune_calls: list[set[str]] = []
     append_calls: list[tuple] = []
     _patch_sheet_functions(monkeypatch, prune_calls, append_calls)
-    updates = []
+    updates, published = [], []
 
     def update_store(jobs, firms, today):
         assert append_calls  # the sheet comes first
         updates.append((list(jobs), set(firms)))
+        changes = Changes([], [], [], {}, {}, {})
+        return Update(changes, State({("Acme", "1"): "a stored job"}, {}, {}))
 
     monkeypatch.setattr(main, "update_store", update_store)
+    monkeypatch.setattr(main, "publish", lambda jobs: published.append(list(jobs)))
     main.run()
     assert updates == [([posting], {"Acme"})]
+    assert published == [["a stored job"]]
 
     def fail(jobs, firms, today):
         raise RuntimeError("the site is down")
 
     monkeypatch.setattr(main, "update_store", fail)
     append_calls.clear()
-    with pytest.raises(RuntimeError, match="database not updated: the site is down"):
+    with pytest.raises(RuntimeError, match="database or site not updated: the site is down"):
         main.run()
     assert append_calls
+    assert len(published) == 1  # nothing old is sent as if it were new

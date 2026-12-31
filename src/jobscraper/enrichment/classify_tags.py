@@ -78,6 +78,14 @@ def _tag(
     )
 
 
+AREAS = {
+    "software": "Software",
+    "data": "Data",
+    "ai": "AI",
+    "trading": "Trading",
+    "infrastructure": "Infrastructure",
+}
+
 # The practice site shows tags and areas in this order, and its
 # `shared/jobs.ts` has the same IDs.
 TAGS: tuple[Tag, ...] = (
@@ -206,12 +214,12 @@ TAGS: tuple[Tag, ...] = (
     # --- Trading
     _tag(
         "quant-research", "Quant Research", "trading",
-        r"quant\w* (?:\w+ )?research|(?:quant|alpha|systematic) \w*\s?research",
+        r"quant(?!um)\w* (?:\w+ )?research|(?:quant|alpha|systematic) \w*\s?research",
     ),
     _tag(
         "quant-development", "Quant Development", "trading",
-        r"quant\w* (?:\w+ )?(?:developer|engineer|dev\b|software)|strats?\b"
-        r"|(?:developer|engineer)\W.*\bquant|desk (?:developer|engineer)",
+        r"quant(?!um)\w* (?:\w+ )?(?:developer|engineer|dev\b|software)|strats?\b"
+        r"|(?:developer|engineer)\W.*\bquant(?!um)|desk (?:developer|engineer)",
     ),
     _tag("trading", "Trading", "trading", r"\btraders?\b|\btrading (?:analyst|intern)"),
     _tag(
@@ -310,7 +318,7 @@ _BOILERPLATE_KINDS = 2
 
 
 def tag_board(jobs: Sequence[Job]) -> list[tuple[str, ...]]:
-    """Return each job's tag IDs, those its title names first.
+    """Return each job's tag IDs: those in its title, in that order, then others.
 
     Takes a whole board with descriptions, because a sentence the firm
     repeats can only be seen across its postings. A job that isn't tracked
@@ -332,12 +340,15 @@ def _tags(job: Job, kind: str, sentences: Iterable[str]) -> tuple[str, ...]:
     duties = [text for text in sentences if _may_be_a_duty(text)]
     by_title, by_duty = [], []
     for tag in TAGS:
-        if (tag.only_for is None or kind in tag.only_for) and tag.title.search(title):
-            by_title.append(tag.id)
+        named = tag.title.search(title)
+        if named and (tag.only_for is None or kind in tag.only_for):
+            by_title.append((named.start(), tag.id))
             continue
         needed = _duties_needed(tag, kind, job.company_type)
         if needed and len(matching_duties(tag, duties)) >= needed:
             by_duty.append(tag.id)
+    # Sorted by position only, so tags named at the same place keep TAGS order.
+    by_title = [tag_id for _start, tag_id in sorted(by_title, key=lambda named: named[0])]
     return tuple(by_title + by_duty) or (FALLBACK[kind],)
 
 
@@ -395,3 +406,11 @@ def _boilerplate(
         for text, count in postings.items()
         if count >= _BOILERPLATE_POSTINGS and len(kinds_seen[text]) >= _BOILERPLATE_KINDS
     )
+
+
+_AREA_BY_TAG = {tag.id: tag.area for tag in TAGS}
+
+
+def main_area(tags: Sequence[str]) -> str:
+    """Return the area of a tracked job's first tag."""
+    return _AREA_BY_TAG[tags[0]]

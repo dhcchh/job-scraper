@@ -34,8 +34,10 @@ A Telegram digest of new Singapore and Hong Kong roles looks like this. Each tit
 ```text
 📦 3 new SG/HK role(s)
 
-SWE/DE
+Data
 Example · Data Engineer (Singapore)
+
+Software
 Example · Backend Engineer (Singapore)
 Other Firm · Software Engineer (Hong Kong | Tokyo, Japan)
 
@@ -113,7 +115,7 @@ uv run python -m jobscraper.sheets.backfill             # refresh rows in place
 uv run python -m jobscraper.sheets.full_refresh         # refresh and move rows between tabs
 uv run python -m jobscraper.sheets.supported_companies  # sync firms, announce
 uv run python -m jobscraper.sheets.audit                # read-only sheet audit
-uv run python -m jobscraper.publish                     # send the jobs to the practice site; reads the sheet only
+uv run python -m jobscraper.publish                     # send the database's jobs to the practice site again
 uv run python -m jobscraper.store.sheet compare         # compare the database with the sheet; writes nothing
 uv run python -m jobscraper.telegram --check            # test Telegram destinations
 uv run python -m jobscraper.alerts --check              # test the DM, plus one live sample
@@ -173,7 +175,7 @@ Each destination is optional. All need `TELEGRAM_BOT_TOKEN` plus their own chat 
 
 | Message | Required | Optional topic |
 | --- | --- | --- |
-| Each new DA/BI, DS/ML/Algos, SWE/DE, SRE/DevOps and QT/QR posting with a Singapore or Hong Kong office, its title linked to the posting | `TELEGRAM_CHAT_ID` | `TELEGRAM_THREAD_ID` |
+| Each new posting with a Singapore or Hong Kong office, by area (the one its first tag is in), its title linked to the posting | `TELEGRAM_CHAT_ID` | `TELEGRAM_THREAD_ID` |
 | Newly added firms, by company type | `TELEGRAM_COMPANIES_CHAT_ID` | `TELEGRAM_COMPANIES_THREAD_ID` |
 | One message per new SG/HK data-engineering posting | `TELEGRAM_DM_CHAT_ID` | none |
 
@@ -185,27 +187,26 @@ For the DM:
 
 ## Practice site
 
-Members search the jobs on a separate, private site. `publish.py` sends it every job on the ten tabs, as one compressed list for each region.
+Members search the jobs on a separate, private site. `publish.py` sends it every open job in the [database](#database), as one compressed list for each region.
 
 - It needs `JOBS_URL`, the site's address, and `JOBS_KEY`, which the site has too. Without both, it does nothing.
-- It only reads the sheet, which stays the only memory of what is open and when it was first seen.
-- A job's role there is the tab it's on, and its level is the sheet's `seniority`.
+- Members see a job's [tags](docs/tagging.md) and level. The old role is still sent, so that the site can go back to its previous version.
 - It includes the descriptions, which only allowlisted firms have.
-- It sends nothing if a tab is missing or damaged, or if a region has no jobs. The site then keeps its last list.
-- It runs after Daily Scrape, Backfill and Full Refresh, even if some boards failed.
+- The daily run sends the lists right after it updates the database, even if some boards failed. Backfill and Full Refresh only change the sheet, so they don't.
+- It sends nothing if the database couldn't be updated, or if a region has no jobs. The site then keeps its last lists and says how old they are.
 
 ## Database
 
-A Cloudflare D1 database will replace the sheet. Until then, every scrape writes to both, and the sheet is the one that counts.
+A Cloudflare D1 database will replace the sheet. Until then, every scrape writes to both. The sheet decides what is announced in Telegram, and the site shows the database.
 
 - **Access:** through the practice site, with the same `JOBS_URL` and `JOBS_KEY`. The scraper has no Cloudflare token.
 - **Same rules as the sheet** for which jobs to track, close and hold back. Two things differ:
   - Each scrape also updates jobs that changed, so it never needs Backfill or Full Refresh.
   - Closed jobs are marked closed, not deleted.
-- **Tags** are only stored here. See [docs/tagging.md](docs/tagging.md).
+- **Tags** are only stored here, not in the sheet. See [docs/tagging.md](docs/tagging.md).
 - **To fill it the first time:** run **Copy Sheet to Database** in Actions, before the next scrape. It refuses a database that already has jobs.
 - **After each scrape,** the run's summary lists the differences from the sheet. Different open jobs, first-seen days, holds or announced companies also show as a warning.
-- **If the database can't be updated,** the run ends red, but the sheet, digest and site are already done. The next run catches up.
+- **If the database can't be updated,** the run ends red, but the sheet and digest are already done. The site keeps its last lists, and the next run catches up.
 - **Limit:** a run that would change over 15,000 jobs saves nothing.
 - **Backup:** on Sundays, the first-seen days, holds and announced companies are copied to the site's KV store, and kept for eight weeks.
 
@@ -341,7 +342,6 @@ If the token expires or the machine is down, the fallback schedule runs instead,
   - Unlike the other Oracle tenants, it sits on its own front end, so a fetch that works locally doesn't show GitHub Actions can reach it.
   - Before adding it, dispatch Board Health on a branch that adds it. That run fetches every board from Actions without opening the sheet.
   - An outage after it's added fails its board, and the daily run with it, until the host recovers.
-- Tags in place of roles. They're stored but not shown yet: [docs/tagging.md](docs/tagging.md).
 - A lock shared by local and Actions writers.
 - Numeric seniority such as Engineer II.
 - Limits: Sheets quotas, full-tab reads, provider rate limits and the cell cap bound scale. No capacity is measured.
