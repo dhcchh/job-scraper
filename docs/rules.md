@@ -187,6 +187,15 @@ never see them.
   - A solution architect, who is customer-facing like the shared
     solutions-architect noise
 
+### TikTok and ByteDance only
+
+These rules apply only when the posting's `source` is TikTok or ByteDance.
+Elsewhere, the two SWE/DE titles often name hardware jobs.
+
+- R&D engineer and system architecture engineer (SWE/DE)
+- Infra or infrastructure optimization engineer (SRE/DevOps)
+- "Site Relibility", ByteDance's spelling (SRE/DevOps)
+
 ## Seniority
 
 Seniority comes from the title and department. For Greenhouse, the
@@ -195,11 +204,17 @@ level. For Shopee, the posting's employment level is: "Internship",
 "Entry Level" (Graduate) or "Experienced (Team Lead)" (Lead). A posting with
 no match is `Unspecified`.
 
+"Member of Technical Staff" and "Member of Research Staff" name a job, not the
+Staff level. Their level comes from the rest of the title, or a fallback:
+"Senior Member of Technical Staff" is Senior.
+
 The last fallback is the years of experience the description asks for:
 
 - None is Graduate, 1 or 2 is Junior, 3 or more is Senior.
 - The first requirement counts, and a range counts from its lower end.
-- "Bachelor's degree, OR 3+ years" doesn't ask for the years.
+- Years can be in words: "at least five years", "three (3) years".
+- "Bachelor's degree, OR 3+ years" doesn't ask for the years. Nor does
+  "the ten years of development that went into" a product.
 - SmartRecruiters and Eightfold jobs have no description, so this never
   applies to them.
 - On jobs without a level that Claude had labelled for another project, it was

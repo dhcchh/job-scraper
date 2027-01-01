@@ -38,6 +38,33 @@ def test_classify_seniority_compound_title_resolves_to_higher_tier():
     assert classify_seniority("Senior Staff Engineer") == "Staff"
 
 
+@pytest.mark.parametrize(
+    "title,expected",
+    [
+        ("Member of Technical Staff", "Unspecified"),
+        ("Member of Research Staff", "Unspecified"),
+        ("Member of Technical Staff (New Grad)", "Graduate"),
+        ("Senior Member of Technical Staff", "Senior"),
+        ("Principal Member of Technical Staff", "Principal"),
+        ("Member of Technical Staff, Staff Engineer", "Staff"),
+    ],
+)
+def test_classify_seniority_reads_member_of_staff_as_a_job_not_a_level(title, expected):
+    assert classify_seniority(title) == expected
+
+
+def test_classify_seniority_reads_the_years_asked_of_a_member_of_technical_staff():
+    asked = "5+ years of software experience"
+    assert (
+        classify_seniority("Member of Technical Staff", description=asked) == "Senior"
+    )
+    # NVIDIA's department.
+    assert (
+        classify_seniority("AI Research Scientist", "Research Staff Member")
+        == "Unspecified"
+    )
+
+
 def test_classify_seniority_does_not_match_substring_inside_a_longer_word():
     # "lead" inside "Leadership" must not satisfy the whole-word match.
     assert classify_seniority("Leadership Rotation Network Analyst") == "Unspecified"
@@ -105,6 +132,13 @@ def test_classify_seniority_prefers_the_title_and_employment_type_over_years():
         ("4+ years of experience in Python.\n1+ years of experience in Go.", 4),
         ("2 to 5 years of relevant experience", 2),
         ("1 or 2 years of experience", 2),
+        # Written as words, or as both.
+        ("At least five years of experience in network engineering", 5),
+        ("Three or more years of experience in a similar role", 3),
+        ("Zero to two years of professional experience", 0),
+        ("One or two years of experience", 2),
+        ("A related field and three (3) years of experience in the job offered", 3),
+        ("3 or more years of work experience", 3),
         # Offered in place of a degree, so not asked for.
         ("Bachelor's degree, OR 3+ years of relevant work experience", None),
         ("Bachelor's degree, OR 3+ years of work experience.\nIdeally 1-2 years of experience.", 1),
@@ -112,6 +146,9 @@ def test_classify_seniority_prefers_the_title_and_employment_type_over_years():
         ("Founded 12 years ago in Singapore", None),
         ("This is a 2 year contract", None),
         ("Trusted for over 50 years by engineers", None),
+        ("A company trip every two years with your engineering team", None),
+        ("The result of the ten years of development that went into our tools", None),
+        ("Absorb your next two years' worth of experience in 6 months", None),
     ],
 )
 def test_years_asked(description, expected):

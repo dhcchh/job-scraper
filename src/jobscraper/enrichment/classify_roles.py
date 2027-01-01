@@ -26,6 +26,8 @@ CATEGORIES: list[tuple[str, tuple[str, ...]]] = [
             "research scientist",
             "research engineer",
             "ai engineer",
+            # Shopee's "Al Engineer, Large Language Model", spelled with an L.
+            "al engineer",
             "nlp",
             "computer vision",
             "statistician",
@@ -109,6 +111,17 @@ CATEGORIES: list[tuple[str, tuple[str, ...]]] = [
             "data development engineer",
             "analytics engineer",
             "analytics engineering",
+            # Not "data intern": Shopee's "Projects - Data Intern" is commercial.
+            "data internship",
+            "data pipeline intern",
+            "enterprise data intern",
+            "data systems team lead",
+            # Citi's names for its software developers. Not "client platforms
+            # engineer", which is IT support at DV Trading.
+            "application development",
+            "applications development",
+            "apps dev",
+            "engineer - java",
             "fpga",
             "network engineer",
             "networking engineer",
@@ -124,6 +137,8 @@ CATEGORIES: list[tuple[str, tuple[str, ...]]] = [
             "vp of engineering",
             "head of engineering",
             "manager, engineering",
+            "manager i, engineering",
+            "manager ii, engineering",
             "manager, software engineering",
         ),
     ),
@@ -158,6 +173,8 @@ CATEGORIES: list[tuple[str, tuple[str, ...]]] = [
             "infrastructure engineering",
             "infra engineer",
             "infrastructure specialist",
+            "infrastructure intern",
+            "infrastructure internship",
             "linux engineer",
             "windows engineer",
             "storage engineer",
@@ -218,6 +235,8 @@ _LEVEL_KEYWORDS = frozenset(
         "vp of engineering",
         "head of engineering",
         "manager, engineering",
+        "manager i, engineering",
+        "manager ii, engineering",
         # Apple's IS&T internships name only the organisation.
         "information systems and technology",
     }
@@ -245,7 +264,11 @@ _TEAM_KEYWORDS = frozenset(
         "platform engineering",
         "portfolio management engineering",
         "software engineering",
+        "application development",
+        "applications development",
         "manager, engineering",
+        "manager i, engineering",
+        "manager ii, engineering",
         "manager, software engineering",
     }
 )
@@ -693,9 +716,25 @@ _APPLE_RULES = _source_rules(
     ),
 )
 
+# ByteDance and TikTok share a careers system and its job names. Elsewhere an
+# "R&D engineer" or a "system architecture engineer" often designs hardware.
+_BYTEDANCE_RULES = _source_rules(
+    {
+        "SWE/DE": ("r&d engineer", "system architecture engineer"),
+        "SRE/DevOps": (
+            "infra optimization engineer",
+            "infrastructure optimization engineer",
+            # Their spelling, in "Cloud Site Relibility Engineer - DCS".
+            "site relibility",
+        ),
+    }
+)
+
 _RULES_BY_SOURCE: dict[str, _SourceRules] = {
     PROVIDER_LABELS["amazon"]: _AMAZON_RULES,
     PROVIDER_LABELS["apple"]: _APPLE_RULES,
+    PROVIDER_LABELS["bytedance"]: _BYTEDANCE_RULES,
+    PROVIDER_LABELS["tiktok"]: _BYTEDANCE_RULES,
 }
 
 

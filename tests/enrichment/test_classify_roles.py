@@ -1,5 +1,6 @@
 """Tests for classify.classify_job -- keyword routing and the noise default."""
 
+import dataclasses
 import datetime
 
 import pytest
@@ -155,6 +156,19 @@ def _job(title, department="", company_type=""):
         ("Senior Product Analytics Manager - Online Platforms", "DA/BI"),
         ("Analyst (Supply Analytics, Bangkok-based, Relocation provided)", "DA/BI"),
         ("Portfolio Analytics Engineer - Vice President", "SWE/DE"),
+        # Found dropped on 2027-01-01.
+        ("Al Engineer, Large Language Model", "DS/ML/Algos"),
+        ("[Cooperative Internship 2027] Data Internship BKK", "SWE/DE"),
+        ("[Cooperative Internship 2027] Data Pipeline Intern BKK", "SWE/DE"),
+        ("2027 Enterprise Data Intern", "SWE/DE"),
+        ("Data Systems Team Lead", "SWE/DE"),
+        ("Technology- Application Development, Summer Analyst, Singapore 2027", "SWE/DE"),
+        ("Applications Development Senior Programmer Analyst (Wealth Technology)", "SWE/DE"),
+        ("Apps Dev Tech Lead Analyst - C13 - HONG KONG", "SWE/DE"),
+        ("FX Client Platforms Engineer - Java (Vice President)", "SWE/DE"),
+        ("Manager I, Engineering - Error Tracking", "SWE/DE"),
+        ("Manager II, Engineering", "SWE/DE"),
+        ("[Summer Internship 2027] Infrastructure Internship BKK", "SRE/DevOps"),
     ],
 )
 def test_classify_job_routes_to_expected_category(title, expected):
@@ -533,6 +547,40 @@ def test_classify_job_keeps_developer_audience_titles_as_noise(title):
 )
 def test_classify_job_still_routes_real_developer_titles(title):
     assert classify_job(_job(title)) == "SWE/DE"
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Projects - Data Intern, SBS (Spring 2027)",
+        "Client Platforms Engineer Intern - Summer 2027",
+        "Principal Product Marketing Manager, Application Development",
+        "Technical Program Manager II, Engineering Excellence",
+        "Manager I, Engineering – Runtime Security Sensor",
+        "Senior Account Executive App Dev, APAC",
+    ],
+)
+def test_classify_job_keeps_lookalikes_of_new_keywords_as_noise(title):
+    assert classify_job(_job(title)) is None
+
+
+@pytest.mark.parametrize("source", ["TikTok", "ByteDance"])
+@pytest.mark.parametrize(
+    "title,expected",
+    [
+        ("R&D Engineer, Training Infrastructure", "SWE/DE"),
+        ("Recommendation System Architecture Engineer", "SWE/DE"),
+        ("AI Infra Optimization Engineer Graduate", "SRE/DevOps"),
+        ("AI Infrastructure Optimization Engineer Intern", "SRE/DevOps"),
+        ("Cloud Site Relibility Engineer - DCS", "SRE/DevOps"),
+    ],
+)
+def test_classify_job_applies_bytedance_rules_only_to_bytedance_and_tiktok(
+    title, expected, source
+):
+    job = _job(title)
+    assert classify_job(job) is None
+    assert classify_job(dataclasses.replace(job, source=source)) == expected
 
 
 def _amazon_job(title, department=""):
